@@ -1,13 +1,20 @@
 # Changelog
 
-## v1.2.0
-- **Multi-Form Ability Slots:** One Ability Icon can now hold up to 3 skills (`[1]` `[2]` `[3]`), each tied to a Form/Stance (Druid Bear/Cat/Moonkin/Tree/Travel/Humanoid, Warrior stances, Rogue Stealth, Priest Shadowform, Shaman Ghost Wolf). The icon swaps instantly when you shapeshift, even in combat.
-- **Druid Auto Resource Bar:** New `Auto (Form / Druid)` resource that follows the active form's power (Rage in Bear, Energy in Cat, Mana otherwise) with matching color and text.
-- **Mouse Resizing:** 8 VB6-style grab handles on the selected control, with smart flush snapping to neighboring controls' edges.
-- **Easier Deleting:** Right-click any control on the Form for Clone / Center / Delete, plus Clone/Delete buttons in the Properties panel.
-- **Low Resource Tint:** Optional per-icon `Low Resource Tint` toggle + color swatch (defaults to action-bar blue) on Ability Icons using ForeverAuras's `insufficientResources` check.
-- **Item & Equipment Slot Cooldowns:** Added `[ITEM] Item Cooldown` control supporting Item ID, Item Name, drag-and-drop directly from Bags/Character Sheet, and Equipment Slot tracking (`Trinket 1`, `Trinket 2`, `Gloves`, `Belt`, `Cloak`, `Boots`, `Helm`), with optional Bag/Charge Count, Dim at 0 Count, Ready Glow, and 1-click `Spell CD <-> Item CD` slot conversion.
-- **Hide Until Usable / Hide Until Ready:** Added `Hide Until Usable` on Ability Icons (invisible until off cooldown AND usable — great for reactive/execute skills like *Execute*, *Overpower*, *Riposte*, *Hammer of Wrath*) and `Hide Until Ready` on Item Cooldowns (invisible while on cooldown or at 0 bag/charge count).
+## [v1.2.0] - 2026-12-17
+### Added
+- **Combo Points Tracker (`[CP] Combo Points`):** Drag-and-drop 5-pip Combo Points widget for Rogues and Feral Druids (Cat Form) with Circle, Diamond, or Bar shapes, configurable spacing, active/empty/5-CP finisher colors, optional Cat Form / Energy-only filter, and Hide at 0 Combo Points.
+- **Marquee Selection & Layout Tools:** Drag a selection box on the Form canvas (or `Shift+Click`) to select multiple controls, move them as a group, and use **Align Top**, **Align Y (Center)**, **Align X (Column)**, **Center Group (X=0)**, **Space H / V** (with exact pixel gap and 2D row/column clustering), **Balance H / V**, and **Nudge Group (1px / Shift=6px)**.
+- **30-Step Undo History:** Added an **Undo** button on the bottom bar covering moves, resizes, adds, clones, deletes, conversions, and alignment/spacing actions.
+- **Reverse `!WA:2!` Importer:** Added an **Import `!WA:2!`** button to decode existing ForeverAuras/WeakAuras strings back onto the Form (auto-centered while preserving on-screen placement) for easy tweaking and re-export.
+- **Missing Buff Click-to-Cast:** Added **Click icon to cast buff (OOC)** and **Remember last cast (for multi-buff lists)** options to Missing Buff alerts.
+- **Class Group Icons & Load Filtering:** Exported HUDs now use each class's default WoW class icon and apply **Player Class** load filtering to both the root group and child auras.
+- **Hide in Caster / Humanoid Form:** Added an option on Resource Bars to hide while in Humanoid/Caster form.
+
+### Fixed
+- **Druid Auto Resource Bar:** Fixed `powertype` condition checks (`op = "=="`) so the bar switches colors and text formatting when shifting into Bear or Cat form.
+- **Multi-Form Spell IDs:** Multi-variant Ability Icons with numeric Spell IDs now automatically enable `use_exact_spellName` across cooldown, usable, and range triggers.
+- **Spellbook Compatibility & Unique IDs:** Opening the Spellbook or Blizzard panels no longer closes the HUD Builder, and newly added widgets are guaranteed unique IDs after `!WA:2!` imports.
+- **Previous v1.2.0 Foundations:** Multi-Form Ability Slots (`[1]` `[2]` `[3]`), Mouse Resizing (8 grab handles), Right-Click Clone/Center/Delete, Low Resource Tint, Item & Equipment Slot Cooldowns, and Hide Until Usable / Hide Until Ready.
 
 ## v1.1.0
 - Upgraded **ForeverHuDBuilder** into a VB6-style **Visual HUD Form Designer**:
