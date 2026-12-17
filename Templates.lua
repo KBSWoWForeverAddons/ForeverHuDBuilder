@@ -1391,44 +1391,100 @@ local function ExportMissingBuffWidget(cfg, w, parentId, prefix, usedUids, usedI
     end
     local rememberFlag = (w.rememberLastCast ~= false) and "true" or "false"
     local initCode = string.format([[
-local region = WeakAuras.GetRegion(aura_env.id)
+local env = aura_env
+if not env then return end
+local region = WeakAuras.GetRegion(env.id)
 if not region then return end
 local defaultSpell = %q
 local rememberLast = %s
 local validSpells = { %s }
-aura_env.lastSpell = aura_env.lastSpell or defaultSpell
+env.lastSpell = env.lastSpell or defaultSpell
 
-local btn = aura_env._clickBtn
+local btn = env._clickBtn
 if not btn then
-  btn = CreateFrame("Button", nil, region, "SecureActionButtonTemplate")
-  btn:SetAllPoints(region)
-  btn:SetFrameStrata(region:GetFrameStrata())
-  btn:SetFrameLevel(region:GetFrameLevel() + 10)
-  btn:RegisterForClicks("LeftButtonUp")
+  btn = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+  btn:RegisterForClicks("AnyUp", "AnyDown")
   btn:SetAttribute("type", "spell")
   btn:SetAttribute("unit", "player")
-  btn:SetAttribute("spell", aura_env.lastSpell)
-  aura_env._clickBtn = btn
+  btn:SetAttribute("spell", env.lastSpell)
+  btn:SetFrameStrata("MEDIUM")
+  btn:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+  btn:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(env.lastSpell or defaultSpell, 1, 1, 1)
+    GameTooltip:AddLine("Click to cast (out of combat)", 0.4, 0.9, 1.0)
+    GameTooltip:Show()
+  end)
+  btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  btn:Hide()
+  env._clickBtn = btn
+
+  local function SyncIcon()
+    if not rememberLast or not env.lastSpell then return end
+    local r = WeakAuras.GetRegion(env.id)
+    if not r or not r.icon then return end
+    local query = env.lastSpellId or env.lastSpell
+    local tex = (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(query))
+      or (GetSpellTexture and GetSpellTexture(query))
+    if not tex and C_Spell and C_Spell.GetSpellInfo then
+      local info = C_Spell.GetSpellInfo(query)
+      tex = info and info.iconID
+    end
+    if tex then
+      r.icon:SetTexture(tex)
+    end
+  end
+  env._syncIcon = SyncIcon
 
   local function SyncBtn()
+    SyncIcon()
     if InCombatLockdown() then
-      aura_env._pendingSync = true
+      env._pendingSync = true
       return
     end
-    aura_env._pendingSync = false
-    if aura_env._pendingSpell then
-      btn:SetAttribute("spell", aura_env._pendingSpell)
-      aura_env._pendingSpell = nil
+    env._pendingSync = false
+    if env._pendingSpell then
+      btn:SetAttribute("spell", env._pendingSpell)
+      env._pendingSpell = nil
     end
-    if region:IsShown() then
+    local r = WeakAuras.GetRegion(env.id)
+    if r and r:IsVisible() then
+      local x, y = r:GetCenter()
+      if not x then
+        btn:Hide()
+        return
+      end
+      local k = r:GetEffectiveScale() / UIParent:GetEffectiveScale()
+      btn:ClearAllPoints()
+      btn:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * k, y * k)
+      btn:SetSize(r:GetWidth() * k, r:GetHeight() * k)
       btn:Show()
     else
       btn:Hide()
     end
   end
 
-  region:HookScript("OnShow", SyncBtn)
-  region:HookScript("OnHide", SyncBtn)
+  if not region._fhudClickHooked then
+    region._fhudClickHooked = true
+    if region.UpdateIcon then
+      hooksecurefunc(region, "UpdateIcon", function()
+        SyncIcon()
+        C_Timer.After(0, SyncIcon)
+      end)
+    end
+    if region.SetIcon then
+      hooksecurefunc(region, "SetIcon", function()
+        SyncIcon()
+      end)
+    end
+    region:HookScript("OnShow", function()
+      SyncIcon()
+      C_Timer.After(0, SyncBtn)
+    end)
+    region:HookScript("OnHide", function()
+      if not InCombatLockdown() then btn:Hide() end
+    end)
+  end
 
   local f = CreateFrame("Frame")
   f:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -1437,7 +1493,7 @@ if not btn then
   end
   f:SetScript("OnEvent", function(_, event, unit, _, spellId)
     if event == "PLAYER_REGEN_ENABLED" then
-      if aura_env._pendingSync or aura_env._pendingSpell then
+      if env._pendingSync or env._pendingSpell then
         SyncBtn()
       end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" and spellId then
@@ -1445,9 +1501,11 @@ if not btn then
       if sName then
         local matched = validSpells[string.lower(sName)]
         if matched then
-          aura_env.lastSpell = matched
+          env.lastSpell = matched
+          env.lastSpellId = spellId
+          SyncIcon()
           if InCombatLockdown() then
-            aura_env._pendingSpell = matched
+            env._pendingSpell = matched
           else
             btn:SetAttribute("spell", matched)
           end
@@ -1456,7 +1514,8 @@ if not btn then
     end
   end)
 
-  SyncBtn()
+  C_Timer.After(0, SyncBtn)
+  C_Timer.After(0.5, SyncBtn)
 end
 ]], firstName, rememberFlag, table.concat(escapedEntries, ", "))
 
@@ -1617,44 +1676,100 @@ local function ExportActiveAuraWidget(cfg, w, parentId, prefix, usedUids, usedId
     end
     local rememberFlag = (w.rememberLastCast ~= false) and "true" or "false"
     local initCode = string.format([[
-local region = WeakAuras.GetRegion(aura_env.id)
+local env = aura_env
+if not env then return end
+local region = WeakAuras.GetRegion(env.id)
 if not region then return end
 local defaultSpell = %q
 local rememberLast = %s
 local validSpells = { %s }
-aura_env.lastSpell = aura_env.lastSpell or defaultSpell
+env.lastSpell = env.lastSpell or defaultSpell
 
-local btn = aura_env._clickBtn
+local btn = env._clickBtn
 if not btn then
-  btn = CreateFrame("Button", nil, region, "SecureActionButtonTemplate")
-  btn:SetAllPoints(region)
-  btn:SetFrameStrata(region:GetFrameStrata())
-  btn:SetFrameLevel(region:GetFrameLevel() + 10)
-  btn:RegisterForClicks("LeftButtonUp")
+  btn = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+  btn:RegisterForClicks("AnyUp", "AnyDown")
   btn:SetAttribute("type", "spell")
   btn:SetAttribute("unit", "player")
-  btn:SetAttribute("spell", aura_env.lastSpell)
-  aura_env._clickBtn = btn
+  btn:SetAttribute("spell", env.lastSpell)
+  btn:SetFrameStrata("MEDIUM")
+  btn:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+  btn:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(env.lastSpell or defaultSpell, 1, 1, 1)
+    GameTooltip:AddLine("Click to cast (out of combat)", 0.4, 0.9, 1.0)
+    GameTooltip:Show()
+  end)
+  btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  btn:Hide()
+  env._clickBtn = btn
+
+  local function SyncIcon()
+    if not rememberLast or not env.lastSpell then return end
+    local r = WeakAuras.GetRegion(env.id)
+    if not r or not r.icon then return end
+    local query = env.lastSpellId or env.lastSpell
+    local tex = (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(query))
+      or (GetSpellTexture and GetSpellTexture(query))
+    if not tex and C_Spell and C_Spell.GetSpellInfo then
+      local info = C_Spell.GetSpellInfo(query)
+      tex = info and info.iconID
+    end
+    if tex then
+      r.icon:SetTexture(tex)
+    end
+  end
+  env._syncIcon = SyncIcon
 
   local function SyncBtn()
+    SyncIcon()
     if InCombatLockdown() then
-      aura_env._pendingSync = true
+      env._pendingSync = true
       return
     end
-    aura_env._pendingSync = false
-    if aura_env._pendingSpell then
-      btn:SetAttribute("spell", aura_env._pendingSpell)
-      aura_env._pendingSpell = nil
+    env._pendingSync = false
+    if env._pendingSpell then
+      btn:SetAttribute("spell", env._pendingSpell)
+      env._pendingSpell = nil
     end
-    if region:IsShown() then
+    local r = WeakAuras.GetRegion(env.id)
+    if r and r:IsVisible() then
+      local x, y = r:GetCenter()
+      if not x then
+        btn:Hide()
+        return
+      end
+      local k = r:GetEffectiveScale() / UIParent:GetEffectiveScale()
+      btn:ClearAllPoints()
+      btn:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * k, y * k)
+      btn:SetSize(r:GetWidth() * k, r:GetHeight() * k)
       btn:Show()
     else
       btn:Hide()
     end
   end
 
-  region:HookScript("OnShow", SyncBtn)
-  region:HookScript("OnHide", SyncBtn)
+  if not region._fhudClickHooked then
+    region._fhudClickHooked = true
+    if region.UpdateIcon then
+      hooksecurefunc(region, "UpdateIcon", function()
+        SyncIcon()
+        C_Timer.After(0, SyncIcon)
+      end)
+    end
+    if region.SetIcon then
+      hooksecurefunc(region, "SetIcon", function()
+        SyncIcon()
+      end)
+    end
+    region:HookScript("OnShow", function()
+      SyncIcon()
+      C_Timer.After(0, SyncBtn)
+    end)
+    region:HookScript("OnHide", function()
+      if not InCombatLockdown() then btn:Hide() end
+    end)
+  end
 
   local f = CreateFrame("Frame")
   f:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -1663,7 +1778,7 @@ if not btn then
   end
   f:SetScript("OnEvent", function(_, event, unit, _, spellId)
     if event == "PLAYER_REGEN_ENABLED" then
-      if aura_env._pendingSync or aura_env._pendingSpell then
+      if env._pendingSync or env._pendingSpell then
         SyncBtn()
       end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" and spellId then
@@ -1671,9 +1786,11 @@ if not btn then
       if sName then
         local matched = validSpells[string.lower(sName)]
         if matched then
-          aura_env.lastSpell = matched
+          env.lastSpell = matched
+          env.lastSpellId = spellId
+          SyncIcon()
           if InCombatLockdown() then
-            aura_env._pendingSpell = matched
+            env._pendingSpell = matched
           else
             btn:SetAttribute("spell", matched)
           end
@@ -1682,7 +1799,8 @@ if not btn then
     end
   end)
 
-  SyncBtn()
+  C_Timer.After(0, SyncBtn)
+  C_Timer.After(0.5, SyncBtn)
 end
 ]], firstName, rememberFlag, table.concat(escapedEntries, ", "))
 
