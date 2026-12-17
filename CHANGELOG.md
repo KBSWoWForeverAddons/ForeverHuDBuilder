@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.2.1] - 2026-12-17
+### Fixed
+- **Missing Buff Click-to-Cast Overlay:** Fixed `aura_env` nil error in `OnShow`/`OnHide` hooks by capturing `local env = aura_env`, parented the `SecureActionButtonTemplate` overlay to `UIParent` with deferred coordinate/scale syncing so clicks register reliably out of combat, and added hover highlight/tooltip feedback.
+- **Remember Last Cast Spell Tracking:** Updates `btn:SetAttribute("spell", ...)` and tooltip to the last-cast buff from a multi-buff list (such as Paladin Blessings).
+
 ## [v1.2.0] - 2026-12-17
 ### Added
 - **Combo Points Tracker (`[CP] Combo Points`):** Drag-and-drop 5-pip Combo Points widget for Rogues and Feral Druids (Cat Form) with Circle, Diamond, or Bar shapes, configurable spacing, active/empty/5-CP finisher colors, optional Cat Form / Energy-only filter, and Hide at 0 Combo Points.
