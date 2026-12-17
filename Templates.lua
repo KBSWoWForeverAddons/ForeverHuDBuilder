@@ -313,6 +313,8 @@ function Templates.CreateWidget(widgetType, x, y, extra)
     w.useGlowColor = extra.useGlowColor and true or false
     w.borderStyle = extra.borderStyle or "None"
     w.borderColor = extra.borderColor or { 1.00, 0.82, 0.20, 1 }
+    w.clickToCast = extra.clickToCast and true or false
+    w.rememberLastCast = (extra.rememberLastCast ~= false)
     w.combatOnly = extra.combatOnly and true or false
 
   elseif widgetType == "active_aura" then
@@ -668,7 +670,7 @@ local function MakeGroup(id, parentId, x, y, scale, groupIcon, controlledChildre
     tocversion = 16001,
     information = { showNilIsFalse = true },
     animation = BaseAnimation(),
-    actions = { init = {}, start = {}, finish = {} },
+    actions = actionsTable,
     authorOptions = {},
     config = {},
     conditions = {},
@@ -1129,7 +1131,7 @@ local function BuildSingleAbilityVariantAura(cfg, w, variant, parentId, prefix, 
     tocversion = 16001,
     information = { showNilIsFalse = true, forceEvents = true },
     animation = BaseAnimation(),
-    actions = { init = {}, start = {}, finish = {} },
+    actions = actionsTable,
     authorOptions = {},
     config = {},
     subRegions = subRegions,
@@ -1344,7 +1346,7 @@ local function ExportItemWidget(cfg, w, parentId, prefix, usedUids, usedIds)
     tocversion = 16001,
     information = { showNilIsFalse = true, forceEvents = true },
     animation = BaseAnimation(),
-    actions = { init = {}, start = {}, finish = {} },
+    actions = actionsTable,
     authorOptions = {},
     config = {},
     subRegions = subRegions,
@@ -1377,6 +1379,92 @@ local function ExportMissingBuffWidget(cfg, w, parentId, prefix, usedUids, usedI
   end
 
   local combatMode = w.combatOnly and "combat" or nil
+
+  local actionsTable = { init = {}, start = {}, finish = {} }
+  if w.clickToCast and firstName and firstName ~= "" then
+    local escapedEntries = {}
+    for _, nm in ipairs(names) do
+      local clean = tostring(nm or "")
+      if clean ~= "" then
+        table.insert(escapedEntries, string.format("[%q] = %q", string.lower(clean), clean))
+      end
+    end
+    local rememberFlag = (w.rememberLastCast ~= false) and "true" or "false"
+    local initCode = string.format([[
+local region = WeakAuras.GetRegion(aura_env.id)
+if not region then return end
+local defaultSpell = %q
+local rememberLast = %s
+local validSpells = { %s }
+aura_env.lastSpell = aura_env.lastSpell or defaultSpell
+
+local btn = aura_env._clickBtn
+if not btn then
+  btn = CreateFrame("Button", nil, region, "SecureActionButtonTemplate")
+  btn:SetAllPoints(region)
+  btn:SetFrameStrata(region:GetFrameStrata())
+  btn:SetFrameLevel(region:GetFrameLevel() + 10)
+  btn:RegisterForClicks("LeftButtonUp")
+  btn:SetAttribute("type", "spell")
+  btn:SetAttribute("unit", "player")
+  btn:SetAttribute("spell", aura_env.lastSpell)
+  aura_env._clickBtn = btn
+
+  local function SyncBtn()
+    if InCombatLockdown() then
+      aura_env._pendingSync = true
+      return
+    end
+    aura_env._pendingSync = false
+    if aura_env._pendingSpell then
+      btn:SetAttribute("spell", aura_env._pendingSpell)
+      aura_env._pendingSpell = nil
+    end
+    if region:IsShown() then
+      btn:Show()
+    else
+      btn:Hide()
+    end
+  end
+
+  region:HookScript("OnShow", SyncBtn)
+  region:HookScript("OnHide", SyncBtn)
+
+  local f = CreateFrame("Frame")
+  f:RegisterEvent("PLAYER_REGEN_ENABLED")
+  if rememberLast then
+    f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+  end
+  f:SetScript("OnEvent", function(_, event, unit, _, spellId)
+    if event == "PLAYER_REGEN_ENABLED" then
+      if aura_env._pendingSync or aura_env._pendingSpell then
+        SyncBtn()
+      end
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" and spellId then
+      local sName = GetSpellInfo and GetSpellInfo(spellId)
+      if sName then
+        local matched = validSpells[string.lower(sName)]
+        if matched then
+          aura_env.lastSpell = matched
+          if InCombatLockdown() then
+            aura_env._pendingSpell = matched
+          else
+            btn:SetAttribute("spell", matched)
+          end
+        end
+      end
+    end
+  end)
+
+  SyncBtn()
+end
+]], firstName, rememberFlag, table.concat(escapedEntries, ", "))
+
+    actionsTable.init = {
+      do_custom = true,
+      custom = initCode,
+    }
+  end
 
   return {
     id = id,
@@ -1414,7 +1502,7 @@ local function ExportMissingBuffWidget(cfg, w, parentId, prefix, usedUids, usedI
     tocversion = 16001,
     information = {},
     animation = BaseAnimation(),
-    actions = { init = {}, start = {}, finish = {} },
+    actions = actionsTable,
     authorOptions = {},
     config = {},
     subRegions = subRegions,
@@ -1518,6 +1606,92 @@ local function ExportActiveAuraWidget(cfg, w, parentId, prefix, usedUids, usedId
 
   local combatMode = w.combatOnly and "combat" or nil
 
+  local actionsTable = { init = {}, start = {}, finish = {} }
+  if w.clickToCast and firstName and firstName ~= "" then
+    local escapedEntries = {}
+    for _, nm in ipairs(names) do
+      local clean = tostring(nm or "")
+      if clean ~= "" then
+        table.insert(escapedEntries, string.format("[%q] = %q", string.lower(clean), clean))
+      end
+    end
+    local rememberFlag = (w.rememberLastCast ~= false) and "true" or "false"
+    local initCode = string.format([[
+local region = WeakAuras.GetRegion(aura_env.id)
+if not region then return end
+local defaultSpell = %q
+local rememberLast = %s
+local validSpells = { %s }
+aura_env.lastSpell = aura_env.lastSpell or defaultSpell
+
+local btn = aura_env._clickBtn
+if not btn then
+  btn = CreateFrame("Button", nil, region, "SecureActionButtonTemplate")
+  btn:SetAllPoints(region)
+  btn:SetFrameStrata(region:GetFrameStrata())
+  btn:SetFrameLevel(region:GetFrameLevel() + 10)
+  btn:RegisterForClicks("LeftButtonUp")
+  btn:SetAttribute("type", "spell")
+  btn:SetAttribute("unit", "player")
+  btn:SetAttribute("spell", aura_env.lastSpell)
+  aura_env._clickBtn = btn
+
+  local function SyncBtn()
+    if InCombatLockdown() then
+      aura_env._pendingSync = true
+      return
+    end
+    aura_env._pendingSync = false
+    if aura_env._pendingSpell then
+      btn:SetAttribute("spell", aura_env._pendingSpell)
+      aura_env._pendingSpell = nil
+    end
+    if region:IsShown() then
+      btn:Show()
+    else
+      btn:Hide()
+    end
+  end
+
+  region:HookScript("OnShow", SyncBtn)
+  region:HookScript("OnHide", SyncBtn)
+
+  local f = CreateFrame("Frame")
+  f:RegisterEvent("PLAYER_REGEN_ENABLED")
+  if rememberLast then
+    f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+  end
+  f:SetScript("OnEvent", function(_, event, unit, _, spellId)
+    if event == "PLAYER_REGEN_ENABLED" then
+      if aura_env._pendingSync or aura_env._pendingSpell then
+        SyncBtn()
+      end
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" and spellId then
+      local sName = GetSpellInfo and GetSpellInfo(spellId)
+      if sName then
+        local matched = validSpells[string.lower(sName)]
+        if matched then
+          aura_env.lastSpell = matched
+          if InCombatLockdown() then
+            aura_env._pendingSpell = matched
+          else
+            btn:SetAttribute("spell", matched)
+          end
+        end
+      end
+    end
+  end)
+
+  SyncBtn()
+end
+]], firstName, rememberFlag, table.concat(escapedEntries, ", "))
+
+    actionsTable.init = {
+      do_custom = true,
+      custom = initCode,
+    }
+  end
+
   return {
     id = id,
     uid = NewUID(usedUids),
@@ -1555,7 +1729,7 @@ local function ExportActiveAuraWidget(cfg, w, parentId, prefix, usedUids, usedId
     tocversion = 16001,
     information = { showNilIsFalse = true, forceEvents = true },
     animation = BaseAnimation(),
-    actions = { init = {}, start = {}, finish = {} },
+    actions = actionsTable,
     authorOptions = {},
     config = {},
     subRegions = subRegions,
@@ -2298,7 +2472,7 @@ local function ExportTextWidget(cfg, w, parentId, prefix, usedUids, usedIds)
     tocversion = 16001,
     information = { showNilIsFalse = true },
     animation = BaseAnimation(),
-    actions = { init = {}, start = {}, finish = {} },
+    actions = actionsTable,
     authorOptions = {},
     config = {},
     subRegions = { { type = "subbackground" } },

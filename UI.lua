@@ -1589,6 +1589,8 @@ function UI._RefreshProperties(cfg, w)
     p._borderBtn._label:SetText("Border: " .. LookupLabel(NS.Templates.BORDER_STYLES, "id", "label", w.borderStyle or "None", "None"))
     p._borderSwatch:SetSwatchColor(w.borderColor or { 1, 0.82, 0.2, 1 })
     p._cbCombat:SetChecked(w.combatOnly and true or false)
+    p._cbClickCast:SetChecked(w.clickToCast and true or false)
+    p._cbRemember:SetChecked(w.rememberLastCast ~= false)
     p._suppress = false
 
   elseif w.type == "active_aura" then
@@ -2818,6 +2820,18 @@ function UI.CreateMainFrame()
     if w then w.combatOnly = v end
   end)
   pMs._cbCombat:SetPoint("LEFT", pMs._borderSwatch, "RIGHT", 18, 0)
+
+  pMs._cbClickCast = CreateCheckBox(pMs, "Click icon to cast buff (OOC)", 185, function(v)
+    local w = FindWidget(GetConfig(), selectedWidgetId)
+    if w then w.clickToCast = v end
+  end)
+  pMs._cbClickCast:SetPoint("TOPLEFT", 12, -150)
+
+  pMs._cbRemember = CreateCheckBox(pMs, "Remember last cast (for multi-buff lists)", 245, function(v)
+    local w = FindWidget(GetConfig(), selectedWidgetId)
+    if w then w.rememberLastCast = v end
+  end)
+  pMs._cbRemember:SetPoint("TOPLEFT", 220, -150)
 
   --------------------------------------------------------------------
   -- Detail 3: Active Buff / Target Debuff Icon Properties
