@@ -81,3 +81,45 @@ function Export.DirectImport(cfg, callback)
 
   return false, "ForeverAuras import API not found. Use 'Copy Import String' instead.", importString
 end
+
+-- Decode a ForeverAuras / WeakAuras !WA:2! string back into a transmit table
+function Export.DecodeImportString(importString)
+  local str = NS.Trim(importString or "")
+  if str == "" then
+    return nil, "Please paste a !WA:2! import string first."
+  end
+
+  if _G.ForeverAurasAPI and type(_G.ForeverAurasAPI.DecodeAuraString) == "function" then
+    local ok, decoded, err = pcall(_G.ForeverAurasAPI.DecodeAuraString, _G.ForeverAurasAPI, str)
+    if ok and type(decoded) == "table" and decoded.d then
+      return decoded, nil
+    end
+  end
+
+  local encoded = str:match("^!WA:2!(.+)$")
+  if not encoded then
+    return nil, "Unsupported format. Expected a string starting with !WA:2!."
+  end
+
+  local LibSerialize, LibDeflate = GetLibs()
+  if not LibSerialize or not LibDeflate then
+    return nil, "ForeverAuras serialization libraries (LibSerialize / LibDeflate) are not loaded."
+  end
+
+  local compressed = LibDeflate:DecodeForPrint(encoded)
+  if not compressed then
+    return nil, "Failed to decode Base64 print string."
+  end
+
+  local serialized = LibDeflate:DecompressDeflate(compressed)
+  if not serialized then
+    return nil, "Failed to decompress deflate payload."
+  end
+
+  local okDeser, success, transmit = pcall(LibSerialize.Deserialize, LibSerialize, serialized)
+  if not okDeser or not success or type(transmit) ~= "table" or not transmit.d then
+    return nil, "Failed to deserialize WeakAuras/ForeverAuras table."
+  end
+
+  return transmit, nil
+end

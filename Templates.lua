@@ -103,16 +103,16 @@ Templates.COMBO_SHAPES = {
 }
 
 Templates.CLASSES = {
-  { token = "ANY",     label = "Any Class" },
-  { token = "WARRIOR", label = "Warrior" },
-  { token = "PALADIN", label = "Paladin" },
-  { token = "HUNTER",  label = "Hunter" },
-  { token = "ROGUE",   label = "Rogue" },
-  { token = "PRIEST",  label = "Priest" },
-  { token = "SHAMAN",  label = "Shaman" },
-  { token = "MAGE",    label = "Mage" },
-  { token = "WARLOCK", label = "Warlock" },
-  { token = "DRUID",   label = "Druid" },
+  { token = "ANY",     label = "Any Class", icon = "Interface\\Icons\\INV_Misc_Gear_01" },
+  { token = "WARRIOR", label = "Warrior",   icon = "Interface\\Icons\\ClassIcon_Warrior" },
+  { token = "PALADIN", label = "Paladin",   icon = "Interface\\Icons\\ClassIcon_Paladin" },
+  { token = "HUNTER",  label = "Hunter",    icon = "Interface\\Icons\\ClassIcon_Hunter" },
+  { token = "ROGUE",   label = "Rogue",     icon = "Interface\\Icons\\ClassIcon_Rogue" },
+  { token = "PRIEST",  label = "Priest",    icon = "Interface\\Icons\\ClassIcon_Priest" },
+  { token = "SHAMAN",  label = "Shaman",    icon = "Interface\\Icons\\ClassIcon_Shaman" },
+  { token = "MAGE",    label = "Mage",      icon = "Interface\\Icons\\ClassIcon_Mage" },
+  { token = "WARLOCK", label = "Warlock",   icon = "Interface\\Icons\\ClassIcon_Warlock" },
+  { token = "DRUID",   label = "Druid",     icon = "Interface\\Icons\\ClassIcon_Druid" },
 }
 
 Templates.RING_COLOR_PRESETS = {
@@ -440,8 +440,8 @@ function NS.CreateBlankConfig(emptyCanvasOnly)
     hudName = "",
     classToken = playerClass or "ANY",
     scale = 0.70,
-    hudX = 2,
-    hudY = -308,
+    hudX = 0,
+    hudY = -105,
     alwaysShowOOC = true,
     hideWhileMounted = false,
     snapToGrid = true,
@@ -599,13 +599,19 @@ local function BaseAnimation()
   }
 end
 
-local function BaseGroupLoad()
-  return {
+local function BaseGroupLoad(cfg)
+  local load = {
     talent = { multi = {} },
     class  = { multi = {} },
     size   = { multi = {} },
     spec   = { multi = {} },
   }
+  if cfg and cfg.classToken and cfg.classToken ~= "ANY" then
+    load.use_class = true
+    load.class.single = cfg.classToken
+    load.class.multi[cfg.classToken] = true
+  end
+  return load
 end
 
 local function BuildChildLoad(cfg, combatMode)
@@ -620,8 +626,9 @@ local function BuildChildLoad(cfg, combatMode)
   if cfg.classToken and cfg.classToken ~= "ANY" then
     load.use_class = true
     load.class.single = cfg.classToken
+    load.class.multi[cfg.classToken] = true
   else
-    load.use_class = false
+    load.use_class = nil
   end
   if combatMode == "combat" then
     load.use_combat = true
@@ -634,7 +641,7 @@ local function BuildChildLoad(cfg, combatMode)
   return load
 end
 
-local function MakeGroup(id, parentId, x, y, scale, groupIcon, controlledChildren, usedUids)
+local function MakeGroup(id, parentId, x, y, scale, groupIcon, controlledChildren, usedUids, cfg)
   local g = {
     id = id,
     uid = NewUID(usedUids),
@@ -666,7 +673,7 @@ local function MakeGroup(id, parentId, x, y, scale, groupIcon, controlledChildre
     config = {},
     conditions = {},
     subRegions = {},
-    load = BaseGroupLoad(),
+    load = BaseGroupLoad(cfg),
     triggers = {
       {
         untrigger = {},
@@ -2372,7 +2379,7 @@ function Templates.BuildTransmitTable(cfg)
       for _, ch in ipairs(b.children) do table.insert(cIds, ch.id) end
       table.insert(topChildren, b.groupId)
       -- Subgroup at (0, 0) scale 1 so widget (x, y) maps 1:1 to HUD pixels
-      table.insert(allChildren, MakeGroup(b.groupId, hudName, 0, 0, 1, b.icon, cIds, usedUids))
+      table.insert(allChildren, MakeGroup(b.groupId, hudName, 0, 0, 1, b.icon, cIds, usedUids, cfg))
       for _, ch in ipairs(b.children) do
         table.insert(allChildren, ch)
       end
@@ -2383,15 +2390,29 @@ function Templates.BuildTransmitTable(cfg)
     return nil, "Configure at least one spell, buff alert, ring, bar, or text readout on the form before exporting."
   end
 
+  local rootIcon = "Interface\\Icons\\INV_Misc_Gear_01"
+  local targetClass = cfg.classToken
+  if not targetClass or targetClass == "ANY" then
+    local _, pClass = UnitClass("player")
+    targetClass = pClass
+  end
+  for _, c in ipairs(Templates.CLASSES) do
+    if c.token == targetClass and c.icon then
+      rootIcon = c.icon
+      break
+    end
+  end
+
   local rootGroup = MakeGroup(
     hudName,
     nil,
-    tonumber(cfg.hudX) or 2,
-    tonumber(cfg.hudY) or -308,
+    tonumber(cfg.hudX) or 0,
+    tonumber(cfg.hudY) or -105,
     tonumber(cfg.scale) or 0.70,
-    135923,
+    rootIcon,
     topChildren,
-    usedUids
+    usedUids,
+    cfg
   )
   local versionString = (WeakAuras and WeakAuras.versionString) or "1.4.71"
 
@@ -2401,5 +2422,396 @@ function Templates.BuildTransmitTable(cfg)
     c = allChildren,
     v = 2000,
     s = versionString,
+  }
+end
+
+-- Reverse-import a decoded WeakAuras/ForeverAuras transmit table into HUD Builder widgets
+function Templates.ImportTransmitTable(transmit, targetCfg)
+  if type(transmit) ~= "table" or type(transmit.d) ~= "table" then
+    return nil, "Invalid WeakAuras/ForeverAuras import data."
+  end
+
+  local root = transmit.d
+  local children = transmit.c or {}
+  local isRootGroup = (root.regionType == "group" or root.regionType == "dynamicgroup")
+  local items = isRootGroup and children or { root }
+
+  -- Map groups so nested subgroup offsets resolve relative to root
+  local groupById = { [root.id] = root }
+  for _, ch in ipairs(items) do
+    if ch.regionType == "group" or ch.regionType == "dynamicgroup" then
+      groupById[ch.id] = ch
+    end
+  end
+
+  local function ResolveCoords(a)
+    local x = tonumber(a.xOffset) or 0
+    local y = tonumber(a.yOffset) or 0
+    local cur = a.parent
+    local guard = 0
+    while cur and cur ~= root.id and groupById[cur] and guard < 8 do
+      local g = groupById[cur]
+      x = x + (tonumber(g.xOffset) or 0)
+      y = y + (tonumber(g.yOffset) or 0)
+      cur = g.parent
+      guard = guard + 1
+    end
+    return math.floor(x + 0.5), math.floor(y + 0.5)
+  end
+
+  local function ExtractBorder(a)
+    for _, sr in ipairs(a.subRegions or {}) do
+      if sr.type == "subborder" and sr.border_visible ~= false then
+        return sr.border_edge or "1 Pixel", sr.border_color or { 0, 0, 0, 1 }
+      end
+    end
+    return "None", { 0, 0, 0, 1 }
+  end
+
+  local function ExtractFormId(a)
+    for _, twrap in ipairs(a.triggers or {}) do
+      local tr = twrap and twrap.trigger
+      if tr and tr.type == "unit" and tr.event == "Stance/Form/Aura" then
+        if tr.use_formID and tr.formID and tr.formID.single ~= nil then
+          for _, ff in ipairs(Templates.FORM_FILTERS) do
+            if ff.single == tonumber(tr.formID.single) then return ff.id end
+          end
+        elseif tr.use_formID == false and tr.formID and tr.formID.multi then
+          if tr.formID.multi[5] and tr.formID.multi[1] then return "bear_cat" end
+        end
+      end
+    end
+    return "any"
+  end
+
+  local function ExtractBuffCSV(tr)
+    local list = {}
+    for _, s in ipairs(tr.auranames or {}) do
+      if s and tostring(s) ~= "" then table.insert(list, tostring(s)) end
+    end
+    if #list == 0 then
+      for _, s in ipairs(tr.auraRankSpellIDs or {}) do
+        if s and tostring(s) ~= "" then table.insert(list, tostring(s)) end
+      end
+    end
+    if #list == 0 then
+      for _, s in ipairs(tr.auraspellids or {}) do
+        if s and tostring(s) ~= "" then table.insert(list, tostring(s)) end
+      end
+    end
+    if #list == 0 then
+      for _, s in ipairs(tr.names or {}) do
+        if s and tostring(s) ~= "" then table.insert(list, tostring(s)) end
+      end
+    end
+    if #list == 0 then
+      for _, s in ipairs(tr.spellIds or {}) do
+        if s and tostring(s) ~= "" then table.insert(list, tostring(s)) end
+      end
+    end
+    return table.concat(list, ", ")
+  end
+
+  local nextNum = 1
+  local function GenId()
+    local id = "w_" .. tostring(nextNum)
+    nextNum = nextNum + 1
+    return id
+  end
+
+  local widgets = {}
+  local ringByPos = {}
+  local abilityBySlot = {}
+  local barByPos = {}
+  local comboByY = {}
+  local skipped = 0
+
+  -- Pass 1: Rings (progresstexture) so center icons can attach in Pass 2
+  for _, a in ipairs(items) do
+    if a.regionType == "progresstexture" then
+      local x, y = ResolveCoords(a)
+      local key = x .. ":" .. y
+      local rw = ringByPos[key]
+      if not rw then
+        rw = Templates.CreateWidget("ring", x, y, {
+          id = GenId(),
+          width = math.floor((a.width or 126) + 0.5),
+          height = math.floor((a.height or 126) + 0.5),
+          showCenterIcon = false,
+          entries = {},
+        })
+        ringByPos[key] = rw
+        table.insert(widgets, rw)
+      end
+      local tr = a.triggers and a.triggers[1] and a.triggers[1].trigger or {}
+      local csv = ExtractBuffCSV(tr)
+      local firstSpell = NS.SplitCSV(csv)[1] or ""
+      if firstSpell ~= "" then
+        local sName = NS.GetSpellInfoSafe(tonumber(firstSpell) or firstSpell)
+        table.insert(rw.entries, {
+          spellInput = firstSpell,
+          spellName = sName or firstSpell,
+          color = a.foregroundColor or { 0.05, 0.87, 1, 1 },
+        })
+      end
+      if tr.secretUseStacks and tonumber(tr.secretStacks) then
+        rw.minStacks = tonumber(tr.secretStacks)
+      end
+    end
+  end
+
+  -- Pass 2: Icons, Bars, Texts, Combo Pips
+  for _, a in ipairs(items) do
+    local rt = a.regionType
+    if rt ~= "group" and rt ~= "dynamicgroup" and rt ~= "progresstexture" then
+      local x, y = ResolveCoords(a)
+      local w = math.floor((a.width or 48) + 0.5)
+      local h = math.floor((a.height or 48) + 0.5)
+      local tr = a.triggers and a.triggers[1] and a.triggers[1].trigger or {}
+
+      if rt == "icon" then
+        local ringMatch = ringByPos[x .. ":" .. y]
+        if ringMatch and tostring(a.id or ""):find("Ring Icon") then
+          ringMatch.showCenterIcon = true
+          ringMatch.iconSize = w
+          ringMatch.onlyWhenActive = (tr.secretShowOn == "showOnActive" or tr.matchesShowOn == "showOnActive")
+          for _, sr in ipairs(a.subRegions or {}) do
+            if sr.type == "subglow" and sr.glow then ringMatch.procGlow = true end
+          end
+        elseif tr.type == "item" then
+          local bStyle, bCol = ExtractBorder(a)
+          local rawItem = tostring(tr.itemName or "")
+          local iName, _, _, iId = NS.GetItemInfoSafe(tonumber(rawItem) or rawItem)
+          table.insert(widgets, Templates.CreateWidget("item", x, y, {
+            id = GenId(),
+            width = w,
+            height = h,
+            slotMode = "item",
+            itemInput = rawItem,
+            itemName = iName or rawItem,
+            itemId = iId or tonumber(rawItem),
+            borderStyle = bStyle,
+            borderColor = bCol,
+            combatOnly = (a.load and a.load.use_combat == true) or false,
+          }))
+        elseif tr.type == "spell" then
+          local bStyle, bCol = ExtractBorder(a)
+          local rawSpell = tr.spellName
+          local sInput = rawSpell and tostring(rawSpell) or ""
+          local sName, _, sId = NS.GetSpellInfoSafe(tonumber(sInput) or sInput)
+          local formId = ExtractFormId(a)
+          local slotKey = x .. ":" .. y .. ":" .. w .. ":" .. h
+          local existing = abilityBySlot[slotKey]
+          if existing and formId ~= "any" then
+            existing.altSpells = existing.altSpells or {}
+            table.insert(existing.altSpells, {
+              spellInput = sInput,
+              spellName = sName or sInput,
+              spellId = sId or tonumber(sInput),
+              formId = formId,
+            })
+          elseif not existing then
+            local hasGlow, glowType, glowCol, useGlowCol = false, "buttonOverlay", { 1, 0.85, 0.2, 1 }, false
+            for _, sr in ipairs(a.subRegions or {}) do
+              if sr.type == "subglow" then
+                hasGlow = true
+                glowType = sr.glowType or glowType
+                glowCol = sr.glowColor or glowCol
+                useGlowCol = sr.useGlowColor and true or false
+                break
+              end
+            end
+            local aw = Templates.CreateWidget("ability", x, y, {
+              id = GenId(),
+              width = w,
+              height = h,
+              spellInput = sInput,
+              spellName = sName or sInput,
+              spellId = sId or tonumber(sInput),
+              formId = formId,
+              readyGlow = hasGlow,
+              readyGlowType = glowType,
+              readyGlowColor = glowCol,
+              useReadyGlowColor = useGlowCol,
+              borderStyle = bStyle,
+              borderColor = bCol,
+              useExactSpellId = tr.use_exact_spellName and true or false,
+              combatOnly = (a.load and a.load.use_combat == true) or false,
+            })
+            abilityBySlot[slotKey] = aw
+            table.insert(widgets, aw)
+          end
+        elseif tr.type == "aura2" or tr.type == "secretAura" then
+          local bStyle, bCol = ExtractBorder(a)
+          local csv = ExtractBuffCSV(tr)
+          local isMissing = (tr.matchesShowOn == "showOnMissing" or tr.secretShowOn == "showOnMissing")
+          if isMissing then
+            table.insert(widgets, Templates.CreateWidget("missing_buff", x, y, {
+              id = GenId(),
+              width = w,
+              height = h,
+              buffsInput = csv,
+              borderStyle = bStyle,
+              borderColor = bCol,
+              combatOnly = (a.load and a.load.use_combat == true) or false,
+            }))
+          else
+            table.insert(widgets, Templates.CreateWidget("active_aura", x, y, {
+              id = GenId(),
+              width = w,
+              height = h,
+              buffsInput = csv,
+              unit = tr.unit or "player",
+              debuffType = tr.debuffType or "HELPFUL",
+              ownOnly = (tr.ownOnly ~= false),
+              borderStyle = bStyle,
+              borderColor = bCol,
+              combatOnly = (a.load and a.load.use_combat == true) or false,
+            }))
+          end
+        else
+          skipped = skipped + 1
+        end
+
+      elseif rt == "aurabar" then
+        local bKey = x .. ":" .. y .. ":" .. w .. ":" .. h
+        if not barByPos[bKey] then
+          local bStyle, bCol = ExtractBorder(a)
+          local resId = "auto"
+          if tr.event == "Health" then
+            resId = "hp"
+          elseif tr.use_powertype then
+            resId = tonumber(tr.powertype) or 0
+          end
+          local hideCaster = false
+          for _, tw in ipairs(a.triggers or {}) do
+            local st = tw and tw.trigger
+            if st and st.event == "Stance/Form/Aura" and st.use_inverse and st.formID and st.formID.single == 0 then
+              hideCaster = true
+            end
+          end
+          local bw = Templates.CreateWidget("bar", x, y, {
+            id = GenId(),
+            width = w,
+            height = h,
+            resourceId = resId,
+            barColor = a.barColor or { 0, 0.75, 1, 1 },
+            borderStyle = bStyle,
+            borderColor = bCol,
+            hideInCasterForm = hideCaster,
+          })
+          barByPos[bKey] = bw
+          table.insert(widgets, bw)
+        end
+
+      elseif rt == "text" then
+        local txt = tostring(a.displayText or "")
+        local mode = "hp_both"
+        if txt:find("percenthealth") and not txt:find("%%p") then mode = "hp_pct"
+        elseif txt:find("percentpower") then mode = "power_pct"
+        elseif txt:find("power") then mode = "power_val"
+        elseif tr.unit == "target" then mode = "target_pct" end
+        table.insert(widgets, Templates.CreateWidget("text", x, y, {
+          id = GenId(),
+          width = w,
+          height = h,
+          readoutMode = mode,
+          fontSize = tonumber(a.fontSize) or 20,
+          color = a.color or { 1, 1, 1, 1 },
+          combatOnly = (a.load and a.load.use_combat == true) or false,
+        }))
+
+      elseif rt == "texture" and tr.type == "unit" and tr.event == "Power" and tr.powertype == 4 then
+        local grp = comboByY[y]
+        if not grp then
+          grp = { pips = {}, y = y, h = h }
+          comboByY[y] = grp
+        end
+        table.insert(grp.pips, { x = x, w = w, h = h, a = a })
+
+      else
+        skipped = skipped + 1
+      end
+    end
+  end
+
+  -- Finalize any grouped Combo Point pips
+  for _, grp in pairs(comboByY) do
+    table.sort(grp.pips, function(a, b) return a.x < b.x end)
+    local first = grp.pips[1]
+    local last = grp.pips[#grp.pips]
+    local totalW = math.max(80, (last.x + last.w / 2) - (first.x - first.w / 2))
+    local centerX = math.floor(((first.x + last.x) / 2) + 0.5)
+    local sp = (#grp.pips > 1) and math.max(0, math.floor((grp.pips[2].x - first.x) - first.w + 0.5)) or 8
+    local shape = "circle"
+    local tex = tostring(first.a.texture or "")
+    if tex:find("diamond") then shape = "diamond"
+    elseif tex:find("WHITE8X8") then shape = "bar" end
+    table.insert(widgets, Templates.CreateWidget("combo", centerX, grp.y, {
+      id = GenId(),
+      width = math.floor(totalW + 0.5),
+      height = grp.h,
+      pipShape = shape,
+      spacing = sp,
+      emptyColor = first.a.color,
+    }))
+  end
+
+  -- Auto-center imported widgets at (0, 0) on the Form while preserving exact on-screen position
+  local shiftX, shiftY = 0, 0
+  if #widgets > 0 then
+    local minL, maxR, minB, maxT = 99999, -99999, 99999, -99999
+    for _, sw in ipairs(widgets) do
+      local hw = (sw.width or 48) / 2
+      local hh = (sw.height or 48) / 2
+      minL = math.min(minL, (sw.x or 0) - hw)
+      maxR = math.max(maxR, (sw.x or 0) + hw)
+      minB = math.min(minB, (sw.y or 0) - hh)
+      maxT = math.max(maxT, (sw.y or 0) + hh)
+    end
+    shiftX = math.floor(((minL + maxR) / 2) + 0.5)
+    shiftY = math.floor(((minB + maxT) / 2) + 0.5)
+    for _, sw in ipairs(widgets) do
+      sw.x = (sw.x or 0) - shiftX
+      sw.y = (sw.y or 0) - shiftY
+    end
+  end
+
+  if targetCfg then
+    targetCfg.hudName = root.id or targetCfg.hudName
+    local detectedClass = nil
+    local function CheckLoadClass(ld)
+      if type(ld) ~= "table" then return nil end
+      if ld.use_class == true and ld.class and ld.class.single then
+        return ld.class.single
+      elseif ld.use_class == false and ld.class and ld.class.multi then
+        return next(ld.class.multi)
+      end
+      return nil
+    end
+    detectedClass = CheckLoadClass(root.load)
+    if not detectedClass then
+      for _, ch in ipairs(items) do
+        detectedClass = CheckLoadClass(ch.load)
+        if detectedClass then break end
+      end
+    end
+    if detectedClass then
+      targetCfg.classToken = detectedClass
+    end
+    local sc = (isRootGroup and tonumber(root.scale)) or targetCfg.scale or 0.70
+    if isRootGroup then
+      targetCfg.scale = sc
+      targetCfg.hudX = math.floor((root.xOffset or 0) + shiftX * sc + 0.5)
+      targetCfg.hudY = math.floor((root.yOffset or 0) + shiftY * sc + 0.5)
+    end
+    targetCfg.nextWidgetSeq = nextNum
+    targetCfg.widgets = widgets
+  end
+
+  return {
+    widgets = widgets,
+    imported = #widgets,
+    skipped = skipped,
   }
 end

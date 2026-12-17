@@ -5,6 +5,7 @@ NS.UI = UI
 
 local mainFrame
 local exportPopup
+local importPopup
 local dropdownMenu
 local dragGhost
 local selectedWidgetId = nil
@@ -455,6 +456,86 @@ function UI.ShowExportPopup(importString, childCount, headerNote)
   exportPopup._editBox:HighlightText()
 end
 
+function UI.ShowImportPopup()
+  if not importPopup then
+    importPopup = CreateFrame("Frame", "ForeverHuDBuilderImportPopup", UIParent)
+    importPopup:SetSize(560, 360)
+    importPopup:SetPoint("CENTER")
+    importPopup:SetFrameStrata("DIALOG")
+    importPopup:SetMovable(true)
+    importPopup:EnableMouse(true)
+    importPopup:RegisterForDrag("LeftButton")
+    importPopup:SetScript("OnDragStart", importPopup.StartMoving)
+    importPopup:SetScript("OnDragStop", importPopup.StopMovingOrSizing)
+    StylePanel(importPopup, 0.06, 0.07, 0.10, 0.98, 0.35, 0.48, 0.65, 1)
+    tinsert(UISpecialFrames, "ForeverHuDBuilderImportPopup")
+
+    local title = importPopup:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 14, -12)
+    title:SetText("Import WeakAuras / ForeverAuras (!WA:2!)")
+
+    local sub = importPopup:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    sub:SetPoint("TOPLEFT", 14, -36)
+    sub:SetWidth(530)
+    sub:SetJustifyH("LEFT")
+    sub:SetText("Paste a !WA:2! export string below to load its icons, bars, rings, combo pips, and texts onto the Form.")
+    importPopup._sub = sub
+
+    local scrollBg = CreateFrame("Frame", nil, importPopup)
+    scrollBg:SetPoint("TOPLEFT", 14, -62)
+    scrollBg:SetPoint("BOTTOMRIGHT", -14, 48)
+    StylePanel(scrollBg, 0.03, 0.04, 0.06, 1, 0.20, 0.25, 0.34, 1)
+
+    local sf = CreateFrame("ScrollFrame", "ForeverHuDBuilderImportScroll", scrollBg, "UIPanelScrollFrameTemplate")
+    sf:SetPoint("TOPLEFT", 6, -6)
+    sf:SetPoint("BOTTOMRIGHT", -26, 6)
+
+    local eb = CreateFrame("EditBox", nil, sf)
+    eb:SetMultiLine(true)
+    eb:SetFontObject(ChatFontNormal)
+    eb:SetWidth(495)
+    eb:SetAutoFocus(false)
+    eb:SetScript("OnEscapePressed", function() importPopup:Hide() end)
+    sf:SetScrollChild(eb)
+    importPopup._editBox = eb
+
+    local loadBtn = CreateStyledButton(importPopup, 160, 26, "Load Into HUD Form", 0.16, 0.40, 0.28)
+    loadBtn:SetPoint("BOTTOMLEFT", 14, 12)
+    loadBtn:SetScript("OnClick", function()
+      local str = eb:GetText() or ""
+      local transmit, decErr = NS.Export.DecodeImportString(str)
+      if not transmit then
+        importPopup._sub:SetText("|cffff5555" .. tostring(decErr or "Decode failed.") .. "|r")
+        return
+      end
+      local cfg = NS.GetCurrentConfig()
+      PushUndo(cfg)
+      local res, impErr = NS.Templates.ImportTransmitTable(transmit, cfg)
+      if not res then
+        importPopup._sub:SetText("|cffff5555" .. tostring(impErr or "Import failed.") .. "|r")
+        return
+      end
+      ClearSelection()
+      importPopup:Hide()
+      UI.Refresh()
+      local msg = string.format("Loaded %d control(s) from !WA:2! string.", res.imported or 0)
+      if (res.skipped or 0) > 0 then
+        msg = msg .. string.format(" (%d unsupported aura(s) skipped.)", res.skipped)
+      end
+      UI.SetStatus(msg, 0.45, 0.95, 0.60)
+    end)
+
+    local cancelBtn = CreateStyledButton(importPopup, 100, 26, "Cancel", 0.22, 0.24, 0.30)
+    cancelBtn:SetPoint("BOTTOMRIGHT", -14, 12)
+    cancelBtn:SetScript("OnClick", function() importPopup:Hide() end)
+  end
+
+  importPopup._sub:SetText("Paste a !WA:2! export string below to load its icons, bars, rings, combo pips, and texts onto the Form.")
+  importPopup._editBox:SetText("")
+  importPopup:Show()
+  importPopup._editBox:SetFocus()
+end
+
 ----------------------------------------------------------------------
 -- Config & Coordinate Helpers
 ----------------------------------------------------------------------
@@ -503,8 +584,14 @@ local function CursorToFormHUDCoords(canvas)
 end
 
 local function NextWidgetId(cfg)
-  cfg.nextWidgetSeq = (tonumber(cfg.nextWidgetSeq) or (#(cfg.widgets or {}) + 1)) + 1
-  return "w_" .. tostring(cfg.nextWidgetSeq)
+  local seq = tonumber(cfg.nextWidgetSeq) or #(cfg.widgets or {})
+  local cand
+  repeat
+    seq = seq + 1
+    cand = "w_" .. tostring(seq)
+  until not FindWidget(cfg, cand)
+  cfg.nextWidgetSeq = seq
+  return cand
 end
 
 local function FindOpenPosition(cfg)
@@ -538,7 +625,7 @@ local function AddNewWidget(widgetType, x, y, extra)
   local w = NS.Templates.CreateWidget(widgetType, x, y, extra)
   w.x, w.y = ClampWidgetCoords(w.x, w.y, w.width, w.height)
   table.insert(cfg.widgets, w)
-  selectedWidgetId = w.id
+  SelectOnly(w.id)
   UI.Refresh()
   return w
 end
@@ -553,7 +640,7 @@ local function ConvertWidgetTypeInPlace(cfg, widgetId, newType, extra)
   extra.height = w.height
   local nw = NS.Templates.CreateWidget(newType, w.x, w.y, extra)
   cfg.widgets[idx] = nw
-  selectedWidgetId = nw.id
+  SelectOnly(nw.id)
   return nw
 end
 
@@ -750,7 +837,7 @@ local function AcquireWidgetButton(canvas, index)
       if not w then return end
       self._preResizeSnap = NS.DeepCopy(cfg.widgets or {})
       self._didResize = false
-      selectedWidgetId = w.id
+      SelectOnly(w.id)
 
       local effScale = canvas:GetEffectiveScale()
       local startCX, startCY = GetCursorPosition()
@@ -990,7 +1077,7 @@ local function AcquireWidgetButton(canvas, index)
               copy.id = NextWidgetId(curCfg)
               copy.x, copy.y = ClampWidgetCoords((curW.x or 0) + 18, (curW.y or 0) - 18, curW.width, curW.height)
               table.insert(curCfg.widgets, copy)
-              selectedWidgetId = copy.id
+              SelectOnly(copy.id)
               UI.Refresh()
             end,
           },
@@ -1024,7 +1111,7 @@ local function AcquireWidgetButton(canvas, index)
     local cfg = GetConfig()
     local w = FindWidget(cfg, self._widgetId)
     if w then
-      selectedWidgetId = w.id
+      SelectOnly(w.id)
       ApplyDropToWidget(cfg, w, dropKind, dropName, dropId)
       UI.Refresh()
     end
@@ -1260,6 +1347,15 @@ function UI.Refresh()
   -- Grid overlay visibility
   if mainFrame._gridLayer then
     mainFrame._gridLayer:SetAlpha((cfg.snapToGrid ~= false) and 1.0 or 0.28)
+  end
+
+  -- Heal any duplicate widget IDs (e.g. from earlier !WA:2! imports)
+  local seenIds = {}
+  for _, w in ipairs(cfg.widgets or {}) do
+    if not w.id or seenIds[w.id] then
+      w.id = NextWidgetId(cfg)
+    end
+    seenIds[w.id] = true
   end
 
   -- Validate selected widgets still exist
@@ -3454,9 +3550,42 @@ function UI.CreateMainFrame()
     UI.SetStatus(string.format("Balanced %d controls vertically (~%dpx gap).", #list, math.floor(gap + 0.5)), 0.45, 0.95, 0.60)
   end)
 
+  local nudgeLbl = pMu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  nudgeLbl:SetPoint("TOPLEFT", 14, -132)
+  nudgeLbl:SetText("Nudge Group (1px, Shift=6px):")
+
+  local function NudgeSelected(dx, dy)
+    local cfg = GetConfig()
+    local list = GetSelectedWidgets(cfg)
+    if #list < 2 then return end
+    PushUndo(cfg)
+    local step = IsShiftKeyDown() and 6 or 1
+    for _, sw in ipairs(list) do
+      sw.x, sw.y = ClampWidgetCoords((sw.x or 0) + dx * step, (sw.y or 0) + dy * step, sw.width, sw.height)
+    end
+    UI.Refresh()
+    UI.SetStatus(string.format("Nudged %d controls (%+d, %+d).", #list, dx * step, dy * step), 0.45, 0.95, 0.60)
+  end
+
+  local nLeft = CreateStyledButton(pMu, 68, 22, "< Left", 0.18, 0.24, 0.34)
+  nLeft:SetPoint("LEFT", nudgeLbl, "RIGHT", 10, 0)
+  nLeft:SetScript("OnClick", function() NudgeSelected(-1, 0) end)
+
+  local nRight = CreateStyledButton(pMu, 68, 22, "Right >", 0.18, 0.24, 0.34)
+  nRight:SetPoint("LEFT", nLeft, "RIGHT", 6, 0)
+  nRight:SetScript("OnClick", function() NudgeSelected(1, 0) end)
+
+  local nUp = CreateStyledButton(pMu, 60, 22, "^ Up", 0.18, 0.24, 0.34)
+  nUp:SetPoint("LEFT", nRight, "RIGHT", 6, 0)
+  nUp:SetScript("OnClick", function() NudgeSelected(0, 1) end)
+
+  local nDown = CreateStyledButton(pMu, 68, 22, "v Down", 0.18, 0.24, 0.34)
+  nDown:SetPoint("LEFT", nUp, "RIGHT", 6, 0)
+  nDown:SetScript("OnClick", function() NudgeSelected(0, -1) end)
+
   local multiHint = pMu:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  multiHint:SetPoint("TOPLEFT", 14, -134)
-  multiHint:SetText("Tip: Drag on empty canvas to box-select. Hold Shift while dragging or clicking to add/remove controls. Press Delete button to remove all selected.")
+  multiHint:SetPoint("TOPLEFT", 14, -164)
+  multiHint:SetText("Tip: Hold Alt while dragging for 1px free movement (ignores grid snap). Shift+Click to add/remove controls.")
 
   --------------------------------------------------------------------
   -- Bottom Status & Export Action Bar
@@ -3467,7 +3596,7 @@ function UI.CreateMainFrame()
   statusText:SetJustifyH("LEFT")
   f._statusText = statusText
 
-  local resetDefaultBtn = CreateStyledButton(f, 128, 26, "Default Layout", 0.24, 0.20, 0.34)
+  local resetDefaultBtn = CreateStyledButton(f, 114, 26, "Default Layout", 0.24, 0.20, 0.34)
   resetDefaultBtn:SetPoint("BOTTOMLEFT", 14, 10)
   resetDefaultBtn:SetScript("OnClick", function()
     PushUndo(GetConfig())
@@ -3477,8 +3606,8 @@ function UI.CreateMainFrame()
     UI.SetStatus("Restored default HUD form layout.", 0.85, 0.88, 0.98)
   end)
 
-  local clearFormBtn = CreateStyledButton(f, 104, 26, "Clear Form", 0.40, 0.16, 0.18)
-  clearFormBtn:SetPoint("LEFT", resetDefaultBtn, "RIGHT", 8, 0)
+  local clearFormBtn = CreateStyledButton(f, 92, 26, "Clear Form", 0.40, 0.16, 0.18)
+  clearFormBtn:SetPoint("LEFT", resetDefaultBtn, "RIGHT", 6, 0)
   clearFormBtn:SetScript("OnClick", function()
     PushUndo(GetConfig())
     NS.ResetCurrentConfig(true)
@@ -3487,12 +3616,18 @@ function UI.CreateMainFrame()
     UI.SetStatus("Cleared all controls from form — drag tools from the Toolbox to build from scratch.", 0.95, 0.82, 0.45)
   end)
 
-  local undoBtn = CreateStyledButton(f, 108, 26, "Undo", 0.20, 0.26, 0.36)
-  undoBtn:SetPoint("LEFT", clearFormBtn, "RIGHT", 8, 0)
+  local undoBtn = CreateStyledButton(f, 92, 26, "Undo", 0.20, 0.26, 0.36)
+  undoBtn:SetPoint("LEFT", clearFormBtn, "RIGHT", 6, 0)
   undoBtn:SetScript("OnClick", function()
     PerformUndo()
   end)
   f._undoBtn = undoBtn
+
+  local importWABtn = CreateStyledButton(f, 112, 26, "Import !WA:2!", 0.22, 0.30, 0.42)
+  importWABtn:SetPoint("LEFT", undoBtn, "RIGHT", 6, 0)
+  importWABtn:SetScript("OnClick", function()
+    UI.ShowImportPopup()
+  end)
 
   local copyStrBtn = CreateStyledButton(f, 196, 26, "Generate Import String", 0.16, 0.30, 0.48)
   copyStrBtn:SetPoint("BOTTOMRIGHT", -222, 10)
