@@ -1,31 +1,32 @@
 # ForeverHuDBuilder
 
-Visual HUD WeakAura template builder for **World of Warcraft: Forever** (`Interface: 16001`) and **ForeverAuras 1.4.71**.
+Visual VB6-style HUD Form Designer and WeakAura builder for **World of Warcraft: Forever** (`Interface: 16001`) and **ForeverAuras 1.4.71**.
 
-Build a clean, consistent class HUD for **any class** without wrestling with WeakAura triggers, coordinates, or load conditions — then import it into ForeverAuras in one click or export a native `!WA:2!...` string to share.
+Design a custom class HUD for **any class** by dragging controls from a **Toolbox** onto a spacious **User Form**, dropping spells straight from your WoW Spellbook/Action Bar, and importing directly into ForeverAuras in one click.
 
 ## Features
 
-- **Visual Drag-and-Drop HUD Canvas**
-  - **12 Core Ability Slots:** Two symmetrical rows of 3 slots on each side of the center ring (blank slots are automatically omitted on export).
-  - **Center Buff / Seal / Stance / Proc Ring:** Up to 6 tracked buffs with customizable ring colors + center icon.
-  - **3 Right-Side Missing Buff Alerts:** Single-buff or comma-separated multi-buff reminders with optional low-duration warnings and glow.
-  - **Resource Bar & Health %:** Configurable for Mana, Rage, Focus, Energy, or Runic Power with custom bar color, `%` vs raw value display, OOC visibility toggle, and optional **Hide While Mounted / Flying** toggle.
-- **Mount / Flight Friendly Cooldowns:** Core ability icons stay visible and bright while walking, riding, or flying — dimming **only** when actually on cooldown.
-- **Per-Slot Options:** Toggle dim-on-cooldown, golden ready glow, blue out-of-range border, combat-only visibility, and exact Spell ID matching.
-- **Native ForeverAuras 1.4.71 Export & Direct Import:** Uses ForeverAuras's `LibSerialize` + `LibDeflate` and `ForeverAurasAPI:ImportAura` for one-click import or copyable `!WA:2!...` import strings with unique UIDs and HUD-name prefixes so multiple class HUDs never overwrite each other.
-- **Saved Presets & Minimap Access:** Save/load multiple HUD templates in `ForeverHuDBuilderDB`, open via the custom HUD minimap button, Addon Compartment, or slash commands.
+- **VB6-Style User Form & Toolbox (`880 × 420` HUD px canvas)**
+  - Starts pre-populated with the symmetrical default HUD layout (`3×2` left ability icons, Center Ring, `3×2` right ability icons, Resource Bar + Health %, and 3 Right-Side Missing Buff Alerts), with generous extra room on all four sides to move or add more controls.
+  - **Snap-to-Grid + Free Pixel Dragging:** Starts with a VB6 dot grid and Snap-to-Grid enabled (`2px` / `6px` / `10px` / `16px` steps). Uncheck **Snap to Grid** (or hold **`Alt`** while dragging) for 1-pixel free dragging, or type exact **`X`**, **`Y`**, **`W`**, **`H`** values in the Properties panel.
+  - **Toolbox Controls (Click or Drag onto Form):**
+    1. **Ability Icon (`CD`):** Cooldown tracker with completely optional **Ready Glow** (Button Overlay, Pixel Glow, Autocast Shine, Proc Glow + custom tint), optional **Out-of-Range Indicator** (Button Overlay, Pixel Border, Solid Border, Autocast Shine + custom color), optional **Static Border** (`None`, `1 Pixel`, `Square White`, `Blizzard Tooltip`, `Blizzard Dialog`), optional **Low Resource Tint** (customizable blue tint when lacking Rage/Energy/Mana), and **Hide Until Usable** (stay hidden until off cooldown and usable).
+    2. **Item Cooldown (`ITEM`):** Tracks any item cooldown by Item ID, Item Name, drag-and-drop from Bags, or Equipped Slot (`Trinket 1`, `Trinket 2`, `Gloves`, `Belt`, `Cloak`, `Boots`, `Helm`), with optional Bag/Charge Count, Dim at 0 Count, Ready Glow, **Hide Until Ready** (stay hidden while on cooldown or at 0 count), and 1-click `Spell CD <-> Item CD` conversion.
+    3. **Missing Buff Alert (`MISS`):** Single-buff or comma-separated multi-buff reminder with optional low-duration threshold, glow, and border.
+    4. **Active Buff / Target DoT (`AURA`):** Tracks active buffs/procs on `Player` or debuffs/DoTs on `Target`, with optional minimum stack gating (e.g. `5` stacks), timer, stack count, and glow.
+    5. **Proc / Ring (`RING`):** Glowing circular progress ring + optional center icon for stances, seals, or instant-cast procs.
+    6. **Resource Bar (`BAR`):** Resizable Mana, Rage, Focus, Energy, Runic Power, or Health bar with custom colors and border styles.
+    7. **Text Readout (`TXT`):** Color-coded Health + %, Health %, Power %, Current Power, or Target Health %.
+  - **Smart Spellbook & Bag Drops:** Drop a spell from your Spellbook/Action Bar or an item from your Bags onto an existing control to assign it (converting `Spell <-> Item` automatically) — or drop onto **empty form space** to auto-create a new icon right where you dropped it!
+- **Mount / Flight Friendly Cooldowns:** Ability icons stay visible and bright while walking, riding, or flying — dimming **only** when actually on cooldown.
+- **Native ForeverAuras 1.4.71 Export & Direct Import:** Uses ForeverAuras's `LibSerialize` + `LibDeflate` and `ForeverAurasAPI:ImportAura` for one-click import or shareable `!WA:2!...` strings.
 
 ## Usage
 
-- **Open / Close:** Click the minimap button or type `/fhud` (also `/foreverhud`, `/foreverhudbuilder`).
+- **Open / Close:** Click the minimap button or type `/fhud` (`/foreverhud`, `/foreverhudbuilder`).
 - **Toggle Minimap Button:** `Shift + Right-Click` the minimap icon or type `/fhud minimap`.
-- **Reset to Blank:** Click **Reset Blank** or type `/fhud reset`.
-
-### Building a HUD
-1. Enter a **HUD Name** (used to name the imported ForeverAuras group and all child auras) and pick a **Class**.
-2. Drag spells directly from your **Spellbook or Action Bar** onto any slot, or click a slot to type a Spell Name / ID and customize options.
-3. Click **Import Into ForeverAuras** for one-click import, or **Generate Import String** to copy and share.
+- **Restore Default Layout:** Click **Default Layout** or type `/fhud reset`.
+- **Start From Empty Form:** Click **Clear Form** and drag controls from the Toolbox.
 
 ## Requirements
 

@@ -10,6 +10,7 @@ local function DeepCopy(tbl)
   end
   return out
 end
+NS.DeepCopy = DeepCopy
 
 local function EnsureDB()
   if type(ForeverHuDBuilderDB) ~= "table" then
@@ -22,28 +23,20 @@ local function EnsureDB()
     ForeverHuDBuilderDB.minimap = { hide = false }
   end
   if type(ForeverHuDBuilderDB.current) ~= "table" then
-    ForeverHuDBuilderDB.current = NS.CreateBlankConfig()
+    ForeverHuDBuilderDB.current = NS.CreateBlankConfig(false)
+  else
+    ForeverHuDBuilderDB.current = NS.Templates.MigrateV1Config(ForeverHuDBuilderDB.current)
   end
-  -- Backfill any newly added fields on existing saved configs
-  local blank = NS.CreateBlankConfig()
+
+  local blank = NS.CreateBlankConfig(true)
   local cur = ForeverHuDBuilderDB.current
   for k, v in pairs(blank) do
     if cur[k] == nil then
       cur[k] = DeepCopy(v)
     end
   end
-  for _, s in ipairs(NS.Templates.ABILITY_SLOTS) do
-    if not cur.abilities[s.key] then
-      cur.abilities[s.key] = DeepCopy(blank.abilities[s.key])
-    end
-  end
-  for _, s in ipairs(NS.Templates.ALERT_SLOTS) do
-    if not cur.alerts[s.key] then
-      cur.alerts[s.key] = DeepCopy(blank.alerts[s.key])
-    end
-  end
-  if type(cur.ringEntries) ~= "table" then
-    cur.ringEntries = {}
+  if type(cur.widgets) ~= "table" then
+    cur.widgets = {}
   end
   return ForeverHuDBuilderDB
 end
@@ -52,9 +45,15 @@ function NS.GetCurrentConfig()
   return EnsureDB().current
 end
 
-function NS.ResetCurrentConfig()
+function NS.ResetCurrentConfig(emptyCanvasOnly)
   local db = EnsureDB()
-  db.current = NS.CreateBlankConfig()
+  local oldName = db.current and db.current.hudName or ""
+  local oldClass = db.current and db.current.classToken or nil
+  db.current = NS.CreateBlankConfig(emptyCanvasOnly and true or false)
+  if emptyCanvasOnly then
+    db.current.hudName = oldName
+    if oldClass then db.current.classToken = oldClass end
+  end
   return db.current
 end
 
@@ -81,7 +80,7 @@ end
 function NS.LoadPreset(name)
   local db = EnsureDB()
   if db.presets[name] then
-    db.current = DeepCopy(db.presets[name])
+    db.current = NS.Templates.MigrateV1Config(DeepCopy(db.presets[name]))
     return true
   end
   return false
@@ -115,7 +114,6 @@ end
 local function SetupMinimapAndCompartment()
   local db = EnsureDB()
 
-  -- 1. Register in modern Blizzard Minimap Addon Compartment (if present)
   if AddonCompartmentFrame and AddonCompartmentFrame.RegisterAddon then
     pcall(AddonCompartmentFrame.RegisterAddon, AddonCompartmentFrame, {
       text = "ForeverHuDBuilder",
@@ -127,7 +125,6 @@ local function SetupMinimapAndCompartment()
     })
   end
 
-  -- 2. Register draggable Minimap button via LibDBIcon-1.0 (bundled with ForeverAuras)
   local LDB = LibStub and LibStub("LibDataBroker-1.1", true)
   local LDBIcon = LibStub and LibStub("LibDBIcon-1.0", true)
   if LDB and LDBIcon then
@@ -148,7 +145,7 @@ local function SetupMinimapAndCompartment()
       end,
       OnTooltipShow = function(tt)
         tt:AddLine("|cff4cc9f0ForeverHuDBuilder|r")
-        tt:AddLine("|cffffffffLeft-Click:|r Open / Close HUD Builder", 0.85, 0.85, 0.85)
+        tt:AddLine("|cffffffffLeft-Click:|r Open / Close HUD Form Designer", 0.85, 0.85, 0.85)
         tt:AddLine("|cffffffffRight-Click:|r Open ForeverAuras", 0.85, 0.85, 0.85)
         tt:AddLine("|cffffffffShift + Right-Click:|r Hide Minimap Button", 0.70, 0.70, 0.70)
       end,
@@ -157,7 +154,6 @@ local function SetupMinimapAndCompartment()
     return
   end
 
-  -- 3. Fallback standalone draggable Minimap button if LibDBIcon is unavailable
   local btn = CreateFrame("Button", "ForeverHuDBuilderMinimapButton", Minimap)
   btn:SetSize(31, 31)
   btn:SetFrameStrata("MEDIUM")
@@ -209,7 +205,7 @@ local function SetupMinimapAndCompartment()
   btn:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:AddLine("|cff4cc9f0ForeverHuDBuilder|r")
-    GameTooltip:AddLine("|cffffffffLeft-Click:|r Open / Close HUD Builder", 0.85, 0.85, 0.85)
+    GameTooltip:AddLine("|cffffffffLeft-Click:|r Open / Close HUD Form Designer", 0.85, 0.85, 0.85)
     GameTooltip:AddLine("|cffffffffRight-Click:|r Open ForeverAuras", 0.85, 0.85, 0.85)
     GameTooltip:AddLine("|cffffffffShift + Right-Click:|r Hide Minimap Button", 0.70, 0.70, 0.70)
     GameTooltip:Show()
@@ -239,8 +235,8 @@ SLASH_FOREVERHUDBUILDER3 = "/foreverhudbuilder"
 SlashCmdList["FOREVERHUDBUILDER"] = function(msg)
   local cmd = NS.Trim(msg or ""):lower()
   if cmd == "reset" then
-    NS.ResetCurrentConfig()
-    print("|cff4cc9f0ForeverHuDBuilder:|r Template reset to blank.")
+    NS.ResetCurrentConfig(false)
+    print("|cff4cc9f0ForeverHuDBuilder:|r Restored default HUD form layout.")
     if ForeverHuDBuilderFrame and ForeverHuDBuilderFrame:IsShown() then
       NS.UI.Refresh()
     end

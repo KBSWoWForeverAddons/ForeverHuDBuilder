@@ -2,7 +2,7 @@
 ## Title: ForeverHuDBuilder
 ## Notes: Visual HUD WeakAura template builder for ForeverAuras 1.4.71
 ## Author: ForeverHuDBuilder
-## Version: 1.0.0
+## Version: 1.2.0
 ## IconTexture: Interface\AddOns\ForeverHuDBuilder\Media\icon.tga
 ## Dependencies: ForeverAuras
 ## SavedVariables: ForeverHuDBuilderDB

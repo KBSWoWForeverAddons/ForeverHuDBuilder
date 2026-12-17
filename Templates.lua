@@ -3,36 +3,103 @@ local ADDON_NAME, NS = ...
 local Templates = {}
 NS.Templates = Templates
 
--- Exact layout coordinates verified from the finalized HUD template
--- Two rows of 3 ability slots on each side of the center ring (12 total)
-Templates.ABILITY_SLOTS = {
-  { key = "left_top_1",  label = "Left Top 1",     x = -244.62, y = 74.82, previewX = 14,  previewY = 18 },
-  { key = "left_top_2",  label = "Left Top 2",     x = -186.02, y = 74.82, previewX = 64,  previewY = 18 },
-  { key = "left_top_3",  label = "Left Top 3",     x = -129.35, y = 74.82, previewX = 114, previewY = 18 },
-  { key = "left_bot_1",  label = "Left Bottom 1",  x = -244.62, y = 17.60, previewX = 14,  previewY = 72 },
-  { key = "left_bot_2",  label = "Left Bottom 2",  x = -186.02, y = 17.60, previewX = 64,  previewY = 72 },
-  { key = "left_bot_3",  label = "Left Bottom 3",  x = -129.35, y = 17.60, previewX = 114, previewY = 72 },
-  { key = "right_top_1", label = "Right Top 1",    x = 41.20,   y = 74.82, previewX = 274, previewY = 18 },
-  { key = "right_top_2", label = "Right Top 2",    x = 98.98,   y = 74.82, previewX = 324, previewY = 18 },
-  { key = "right_top_3", label = "Right Top 3",    x = 156.76,  y = 74.82, previewX = 374, previewY = 18 },
-  { key = "right_bot_1", label = "Right Bottom 1", x = 41.20,   y = 17.60, previewX = 274, previewY = 72 },
-  { key = "right_bot_2", label = "Right Bottom 2", x = 98.98,   y = 17.60, previewX = 324, previewY = 72 },
-  { key = "right_bot_3", label = "Right Bottom 3", x = 156.76,  y = 17.60, previewX = 374, previewY = 72 },
+-- Form coordinate space (in HUD pixels, 1:1 with ForeverAuras xOffset/yOffset from group CENTER)
+-- Expanded canvas gives plenty of room around the default layout on all 4 sides
+Templates.FORM_HUD_WIDTH  = 880  -- -440 .. +440
+Templates.FORM_HUD_HEIGHT = 420  -- -210 .. +210
+
+Templates.TOOLBOX_ITEMS = {
+  { type = "ability",      label = "Ability Icon",    short = "CD",   desc = "Spell cooldown icon with optional ready glow, range indicator, and custom border." },
+  { type = "item",         label = "Item Cooldown",   short = "ITEM", desc = "Tracks an item cooldown (by Item ID, Item Name, drag-and-drop from Bags, or Equipped Trinket/Gear slot) with optional bag count." },
+  { type = "missing_buff", label = "Missing Buff",    short = "MISS", desc = "Alert icon that appears when a self-buff (or group of buffs) is missing or expiring." },
+  { type = "active_aura",  label = "Active Buff/DoT", short = "AURA", desc = "Tracks an active buff/proc on Player or debuff/DoT on Target, with stacks & timer." },
+  { type = "ring",         label = "Proc / Ring",     short = "RING", desc = "Glowing circular progress ring + optional center icon for seals, stances, or procs." },
+  { type = "bar",          label = "Resource Bar",    short = "BAR",  desc = "Resizable Mana, Rage, Energy, Focus, Runic Power, or Health bar." },
+  { type = "combo",        label = "Combo Points",    short = "CP",   desc = "5-pip Combo Points tracker for Rogues and Feral Druids (Cat Form)." },
+  { type = "text",         label = "Text Readout",    short = "TXT",  desc = "Live Health %, Power %, Current Value, or Target Health % text readout." },
 }
 
--- 3 right-side missing-buff alert slots (60x60, 12.5px gap outside right edge of HUD)
-Templates.ALERT_SLOTS = {
-  { key = "alert_top", label = "Missing Buff Top",    x = 223.4, y = 217.09, previewX = 446, previewY = 6 },
-  { key = "alert_mid", label = "Missing Buff Middle", x = 223.4, y = 148.93, previewX = 446, previewY = 62 },
-  { key = "alert_bot", label = "Missing Buff Bottom", x = 223.4, y = 78.93,  previewX = 446, previewY = 118 },
+Templates.EQUIP_SLOTS = {
+  { id = "item", label = "Specific Item (ID / Name)" },
+  { id = 13,     label = "Trinket 1 (Top Slot 13)" },
+  { id = 14,     label = "Trinket 2 (Bottom Slot 14)" },
+  { id = 10,     label = "Hands / Gloves (Slot 10)" },
+  { id = 6,      label = "Waist / Belt (Slot 6)" },
+  { id = 15,     label = "Back / Cloak (Slot 15)" },
+  { id = 8,      label = "Feet / Boots (Slot 8)" },
+  { id = 1,      label = "Head / Helm (Slot 1)" },
 }
 
-Templates.POWER_TYPES = {
-  { id = 0, name = "Mana",        color = { 0.00, 0.75, 1.00, 1 }, defaultText = "percent" },
-  { id = 1, name = "Rage",        color = { 0.85, 0.15, 0.15, 1 }, defaultText = "value"   },
-  { id = 2, name = "Focus",       color = { 1.00, 0.50, 0.20, 1 }, defaultText = "value"   },
-  { id = 3, name = "Energy",      color = { 1.00, 0.85, 0.10, 1 }, defaultText = "value"   },
-  { id = 6, name = "Runic Power", color = { 0.00, 0.82, 1.00, 1 }, defaultText = "value"   },
+Templates.FORM_FILTERS = {
+  { id = "any",      label = "Any Form / Stance",        single = nil },
+  { id = "bear",     label = "Druid: Bear Form",         single = 5   },
+  { id = "cat",      label = "Druid: Cat Form",          single = 1   },
+  { id = "bear_cat", label = "Druid: Bear or Cat",       multi  = { [5] = true, [1] = true } },
+  { id = "humanoid", label = "Humanoid / Caster (No Form)", single = 0 },
+  { id = "moonkin",  label = "Druid: Moonkin Form",      single = 31  },
+  { id = "tree",     label = "Druid: Tree of Life",      single = 2   },
+  { id = "travel",   label = "Druid: Travel Form",       single = 3   },
+  { id = "aquatic",  label = "Druid: Aquatic Form",      single = 4   },
+  { id = "battle",   label = "Warrior: Battle Stance",   single = 17  },
+  { id = "defensive",label = "Warrior: Defensive Stance",single = 18  },
+  { id = "berserker",label = "Warrior: Berserker Stance",single = 19  },
+  { id = "stealth",  label = "Rogue: Stealth",           single = 30  },
+  { id = "shadow",   label = "Priest: Shadowform",       single = 28  },
+  { id = "wolf",     label = "Shaman: Ghost Wolf",       single = 16  },
+}
+
+Templates.GLOW_TYPES = {
+  { id = "buttonOverlay", label = "Button Overlay" },
+  { id = "Pixel",         label = "Pixel Glow" },
+  { id = "ACShine",       label = "Autocast Shine" },
+  { id = "Proc",          label = "Proc Glow" },
+}
+
+Templates.RANGE_STYLES = {
+  { id = "buttonOverlay", label = "Button Overlay" },
+  { id = "Pixel",         label = "Pixel Border" },
+  { id = "solidBorder",   label = "Solid Border" },
+  { id = "ACShine",       label = "Autocast Shine" },
+}
+
+Templates.BORDER_STYLES = {
+  { id = "None",              label = "None",             size = 0,  offset = 0 },
+  { id = "1 Pixel",           label = "1 Pixel",          size = 2,  offset = 0 },
+  { id = "Square Full White", label = "Square White",     size = 2,  offset = 0 },
+  { id = "Blizzard Tooltip",  label = "Blizzard Tooltip", size = 12, offset = 3 },
+  { id = "Blizzard Dialog",   label = "Blizzard Dialog",  size = 17, offset = 5 },
+}
+
+Templates.BAR_RESOURCES = {
+  { id = "auto", kind = "auto_power", name = "Auto (Form / Druid)", color = { 0.00, 0.75, 1.00, 1 }, defaultText = "auto"    },
+  { id = 0,      kind = "power",      name = "Mana",                color = { 0.00, 0.75, 1.00, 1 }, defaultText = "percent" },
+  { id = 1,      kind = "power",      name = "Rage",                color = { 0.85, 0.15, 0.15, 1 }, defaultText = "value"   },
+  { id = 2,      kind = "power",      name = "Focus",               color = { 1.00, 0.50, 0.20, 1 }, defaultText = "value"   },
+  { id = 3,      kind = "power",      name = "Energy",              color = { 1.00, 0.85, 0.10, 1 }, defaultText = "value"   },
+  { id = 6,      kind = "power",      name = "Runic Power",         color = { 0.00, 0.82, 1.00, 1 }, defaultText = "value"   },
+  { id = "hp",   kind = "health",     name = "Health",              color = { 0.16, 0.82, 0.24, 1 }, defaultText = "percent" },
+}
+
+Templates.BAR_TEXT_MODES = {
+  { id = "auto",    label = "Auto (% Mana / Val Others)" },
+  { id = "percent", label = "Percent (%)" },
+  { id = "value",   label = "Current Value" },
+  { id = "both",    label = "Value + %" },
+  { id = "none",    label = "Hidden" },
+}
+
+Templates.TEXT_READOUT_MODES = {
+  { id = "hp_both",    label = "Health + % (3600 \226\128\162 100%)" },
+  { id = "hp_pct",     label = "Health % Only" },
+  { id = "power_pct",  label = "Power %" },
+  { id = "power_val",  label = "Current Power" },
+  { id = "target_pct", label = "Target Health %" },
+}
+
+Templates.COMBO_SHAPES = {
+  { id = "circle",  label = "Circle / Orb",  texture = "Interface\\AddOns\\ForeverAuras\\Media\\Icons\\Assets\\dot.tga" },
+  { id = "diamond", label = "Diamond",       texture = "Interface\\AddOns\\ForeverAuras\\Media\\Icons\\Assets\\diamond.tga" },
+  { id = "bar",     label = "Bar / Segment", texture = "Interface\\Buttons\\WHITE8X8" },
 }
 
 Templates.CLASSES = {
@@ -77,6 +144,90 @@ function NS.GetSpellInfoSafe(spell)
   return nil, nil, nil
 end
 
+-- Safe item info lookup across ItemID, ItemLink, ItemName, Bags, and Equipped Slots
+function NS.GetItemInfoSafe(item)
+  if item == nil or item == "" then return nil, nil, nil end
+  local s = NS.Trim(tostring(item))
+  if s == "" then return nil, nil, nil end
+
+  local linkId = tonumber(s:match("item:(%d+)"))
+  s = s:match("^%[(.-)%]$") or s
+  local num = linkId or tonumber(s)
+
+  local instId, instIcon
+  local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  if getInstant then
+    local ok, id, _, _, _, ic = pcall(getInstant, num or s)
+    if ok and id then
+      instId, instIcon = id, ic
+    end
+  end
+
+  local infoName, infoIcon
+  local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  if getInfo then
+    local ok, nm, _, _, _, _, _, _, _, _, ic = pcall(getInfo, num or instId or s)
+    if ok and nm then
+      infoName, infoIcon = nm, ic
+    end
+  end
+
+  local resolvedId = instId or num
+  if not infoName and resolvedId and C_Item and C_Item.GetItemNameByID then
+    local ok, nm = pcall(C_Item.GetItemNameByID, resolvedId)
+    if ok and nm then infoName = nm end
+  end
+  if not infoName and resolvedId and C_Item and C_Item.RequestLoadItemDataByID then
+    pcall(C_Item.RequestLoadItemDataByID, resolvedId)
+  end
+
+  -- Fallback: scan equipped gear & bags for uncached item names
+  if not instId and not num and s ~= "" then
+    local needle = s:lower()
+    if GetInventoryItemID and getInfo then
+      for slot = 1, 19 do
+        local invId = GetInventoryItemID("player", slot)
+        if invId then
+          local ok, nm, _, _, _, _, _, _, _, _, ic = pcall(getInfo, invId)
+          if ok and nm and nm:lower() == needle then
+            return nm, ic or (GetInventoryItemTexture and GetInventoryItemTexture("player", slot)), invId
+          end
+        end
+      end
+    end
+    if C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo and getInfo then
+      for bag = 0, 4 do
+        local numSlots = C_Container.GetContainerNumSlots(bag) or 0
+        for slot = 1, numSlots do
+          local cinfo = C_Container.GetContainerItemInfo(bag, slot)
+          if cinfo and cinfo.itemID then
+            local ok, nm, _, _, _, _, _, _, _, _, ic = pcall(getInfo, cinfo.itemID)
+            if ok and nm and nm:lower() == needle then
+              return nm, cinfo.iconFileID or ic, cinfo.itemID
+            end
+          end
+        end
+      end
+    end
+  end
+
+  if instId or infoName then
+    return infoName, infoIcon or instIcon, resolvedId
+  end
+  return nil, nil, nil
+end
+
+function NS.GetEquippedSlotPreview(slotId)
+  if type(slotId) ~= "number" then return nil, nil, nil end
+  local invId = GetInventoryItemID and GetInventoryItemID("player", slotId)
+  local tex = GetInventoryItemTexture and GetInventoryItemTexture("player", slotId)
+  if invId then
+    local nm, ic = NS.GetItemInfoSafe(invId)
+    return nm, ic or tex, invId
+  end
+  return nil, tex, nil
+end
+
 function NS.Trim(s)
   if type(s) ~= "string" then return "" end
   return (s:gsub("^%s*(.-)%s*$", "%1"))
@@ -94,60 +245,319 @@ function NS.SplitCSV(s)
   return out
 end
 
-function NS.CreateBlankConfig()
+-- Factory for individual movable Form widgets
+function Templates.CreateWidget(widgetType, x, y, extra)
+  extra = extra or {}
+  local w = {
+    id = extra.id or ("w_" .. tostring(math.random(100000, 999999))),
+    type = widgetType,
+    x = math.floor((x or 0) + 0.5),
+    y = math.floor((y or 0) + 0.5),
+  }
+
+  if widgetType == "ability" then
+    w.width = extra.width or 48
+    w.height = extra.height or 48
+    w.label = extra.label or ""
+    w.spellInput = extra.spellInput or ""
+    w.spellName = extra.spellName or ""
+    w.spellId = extra.spellId or nil
+    w.formId = extra.formId or "any"
+    w.altSpells = extra.altSpells or {}
+    w.dimOnCooldown = (extra.dimOnCooldown ~= false)
+    w.hideUntilUsable = extra.hideUntilUsable and true or false
+    w.showCooldownText = (extra.showCooldownText ~= false)
+    w.readyGlow = extra.readyGlow and true or false
+    w.readyGlowType = extra.readyGlowType or "buttonOverlay"
+    w.readyGlowColor = extra.readyGlowColor or { 1.00, 0.85, 0.20, 1 }
+    w.useReadyGlowColor = extra.useReadyGlowColor and true or false
+    w.rangeCheck = extra.rangeCheck and true or false
+    w.rangeStyle = extra.rangeStyle or "buttonOverlay"
+    w.rangeColor = extra.rangeColor or { 0.00, 0.42, 1.00, 1 }
+    w.borderStyle = extra.borderStyle or "None"
+    w.borderColor = extra.borderColor or { 0.00, 0.00, 0.00, 1 }
+    w.lowResourceTint = extra.lowResourceTint and true or false
+    w.lowResourceColor = extra.lowResourceColor or { 0.35, 0.45, 1.00, 1 }
+    w.combatOnly = extra.combatOnly and true or false
+    w.useExactSpellId = extra.useExactSpellId and true or false
+
+  elseif widgetType == "item" then
+    w.width = extra.width or 48
+    w.height = extra.height or 48
+    w.slotMode = (extra.slotMode ~= nil) and extra.slotMode or "item"
+    w.itemInput = extra.itemInput or ""
+    w.itemName = extra.itemName or ""
+    w.itemId = extra.itemId or nil
+    w.dimOnCooldown = (extra.dimOnCooldown ~= false)
+    w.hideUntilReady = extra.hideUntilReady and true or false
+    w.showCooldownText = (extra.showCooldownText ~= false)
+    w.showItemCount = extra.showItemCount and true or false
+    w.dimWhenZero = extra.dimWhenZero and true or false
+    w.readyGlow = extra.readyGlow and true or false
+    w.readyGlowType = extra.readyGlowType or "buttonOverlay"
+    w.readyGlowColor = extra.readyGlowColor or { 1.00, 0.85, 0.20, 1 }
+    w.useReadyGlowColor = extra.useReadyGlowColor and true or false
+    w.borderStyle = extra.borderStyle or "None"
+    w.borderColor = extra.borderColor or { 0.00, 0.00, 0.00, 1 }
+    w.combatOnly = extra.combatOnly and true or false
+
+  elseif widgetType == "missing_buff" then
+    w.width = extra.width or 60
+    w.height = extra.height or 60
+    w.label = extra.label or ""
+    w.buffsInput = extra.buffsInput or ""
+    w.warnSeconds = tonumber(extra.warnSeconds) or 0
+    w.glow = (extra.glow ~= false)
+    w.glowType = extra.glowType or "buttonOverlay"
+    w.glowColor = extra.glowColor or { 1.00, 0.85, 0.20, 1 }
+    w.useGlowColor = extra.useGlowColor and true or false
+    w.borderStyle = extra.borderStyle or "None"
+    w.borderColor = extra.borderColor or { 1.00, 0.82, 0.20, 1 }
+    w.combatOnly = extra.combatOnly and true or false
+
+  elseif widgetType == "active_aura" then
+    w.width = extra.width or 48
+    w.height = extra.height or 48
+    w.label = extra.label or ""
+    w.buffsInput = extra.buffsInput or ""
+    w.unit = extra.unit or "player"          -- "player" or "target"
+    w.debuffType = extra.debuffType or "HELPFUL" -- "HELPFUL" or "HARMFUL"
+    w.ownOnly = (extra.ownOnly ~= false)
+    w.minStacks = tonumber(extra.minStacks) or 0
+    w.showStacks = (extra.showStacks ~= false)
+    w.showTimer = (extra.showTimer ~= false)
+    w.glow = extra.glow and true or false
+    w.glowType = extra.glowType or "buttonOverlay"
+    w.glowColor = extra.glowColor or { 1.00, 0.85, 0.20, 1 }
+    w.useGlowColor = extra.useGlowColor and true or false
+    w.borderStyle = extra.borderStyle or "None"
+    w.borderColor = extra.borderColor or { 0.20, 0.85, 1.00, 1 }
+    w.combatOnly = extra.combatOnly and true or false
+
+  elseif widgetType == "ring" then
+    w.width = extra.width or 126
+    w.height = extra.height or 126
+    w.iconSize = extra.iconSize or 54
+    w.showCenterIcon = (extra.showCenterIcon ~= false)
+    w.onlyWhenActive = extra.onlyWhenActive and true or false
+    w.minStacks = tonumber(extra.minStacks) or 0
+    w.procGlow = extra.procGlow and true or false
+    w.entries = extra.entries or {}
+    w.combatOnly = extra.combatOnly and true or false
+
+  elseif widgetType == "bar" then
+    local _, pClass = UnitClass("player")
+    local powerTypeId = (UnitPowerType and UnitPowerType("player")) or 0
+    local preset = Templates.BAR_RESOURCES[2]
+    if pClass == "DRUID" then
+      preset = Templates.BAR_RESOURCES[1] -- Auto (Form / Druid)
+    else
+      for _, p in ipairs(Templates.BAR_RESOURCES) do
+        if p.id == powerTypeId then preset = p; break end
+      end
+    end
+    w.width = extra.width or 440
+    w.height = extra.height or 28
+    w.resourceId = (extra.resourceId ~= nil) and extra.resourceId or preset.id
+    w.barColor = extra.barColor or { preset.color[1], preset.color[2], preset.color[3], 1 }
+    w.barTextMode = extra.barTextMode or preset.defaultText
+    w.borderStyle = extra.borderStyle or "Blizzard Dialog"
+    w.borderColor = extra.borderColor or { 0.51, 0.51, 0.51, 1 }
+    w.alwaysShowOOC = (extra.alwaysShowOOC ~= false)
+    w.hideInCasterForm = extra.hideInCasterForm and true or false
+
+  elseif widgetType == "combo" then
+    w.width = extra.width or 152
+    w.height = extra.height or 24
+    w.pipShape = extra.pipShape or "circle"
+    w.spacing = tonumber(extra.spacing) or 8
+    w.activeColor = extra.activeColor or { 1.00, 0.80, 0.12, 1 }
+    w.finisherColor = extra.finisherColor or { 0.95, 0.22, 0.18, 1 }
+    w.useFinisherColor = (extra.useFinisherColor ~= false)
+    w.emptyColor = extra.emptyColor or { 0.16, 0.16, 0.20, 0.80 }
+    w.catOnly = (extra.catOnly ~= false)
+    w.hideWhenZero = extra.hideWhenZero and true or false
+    w.combatOnly = extra.combatOnly and true or false
+
+  elseif widgetType == "text" then
+    w.width = extra.width or 136
+    w.height = extra.height or 26
+    w.readoutMode = extra.readoutMode or "hp_both"
+    w.fontSize = extra.fontSize or 20
+    w.color = extra.color or { 1.00, 1.00, 1.00, 1 }
+    w.colorCodeHealth = (extra.colorCodeHealth ~= false)
+    w.combatOnly = extra.combatOnly and true or false
+  end
+
+  return w
+end
+
+-- Create the default HUD layout (matching the exact symmetrical 3x2 + Center Ring + 3x2 + Bar + 3 Right Alerts layout)
+function NS.CreateBlankConfig(emptyCanvasOnly)
   local _, playerClass = UnitClass("player")
-  local powerTypeId = UnitPowerType("player") or 0
-  local powerPreset = Templates.POWER_TYPES[1]
-  for _, p in ipairs(Templates.POWER_TYPES) do
-    if p.id == powerTypeId then
-      powerPreset = p
-      break
+  local widgets = {}
+  local seq = 0
+  local function nextId()
+    seq = seq + 1
+    return "w_" .. seq
+  end
+
+  if not emptyCanvasOnly then
+    -- Left 3x2 ability slots
+    local leftCols = { -196, -138, -80 }
+    for colIdx, cx in ipairs(leftCols) do
+      table.insert(widgets, Templates.CreateWidget("ability", cx, 66, { id = nextId(), label = "Left Top " .. colIdx }))
+    end
+    for colIdx, cx in ipairs(leftCols) do
+      table.insert(widgets, Templates.CreateWidget("ability", cx, 8, { id = nextId(), label = "Left Bottom " .. colIdx }))
+    end
+
+    -- Center Ring
+    table.insert(widgets, Templates.CreateWidget("ring", 0, 37, { id = nextId() }))
+
+    -- Right 3x2 ability slots
+    local rightCols = { 80, 138, 196 }
+    for colIdx, cx in ipairs(rightCols) do
+      table.insert(widgets, Templates.CreateWidget("ability", cx, 66, { id = nextId(), label = "Right Top " .. colIdx }))
+    end
+    for colIdx, cx in ipairs(rightCols) do
+      table.insert(widgets, Templates.CreateWidget("ability", cx, 8, { id = nextId(), label = "Right Bottom " .. colIdx }))
+    end
+
+    -- Resource Bar + Health % Text Readout on right end of bar
+    table.insert(widgets, Templates.CreateWidget("bar", 0, -40, { id = nextId(), width = 440, height = 28 }))
+    table.insert(widgets, Templates.CreateWidget("text", 142, -40, { id = nextId(), readoutMode = "hp_both", fontSize = 20 }))
+
+    -- 3 Right-Side Missing Buff Alerts
+    local alertYs = { 108, 38, -32 }
+    for i, ay in ipairs(alertYs) do
+      table.insert(widgets, Templates.CreateWidget("missing_buff", 268, ay, { id = nextId(), label = "" }))
     end
   end
 
-  local abilities = {}
-  for _, slot in ipairs(Templates.ABILITY_SLOTS) do
-    abilities[slot.key] = {
-      spellInput = "",
-      spellName = "",
-      spellId = nil,
-      readyGlow = false,
-      rangeCheck = false,
-      dimOnCooldown = true,
-      combatOnly = false,
-      useExactSpellId = false,
-    }
-  end
-
-  local alerts = {}
-  for _, slot in ipairs(Templates.ALERT_SLOTS) do
-    alerts[slot.key] = {
-      label = "",
-      buffsInput = "",
-      warnSeconds = 0,
-      glow = true,
-      combatOnly = false,
-    }
-  end
-
   return {
+    schemaVersion = 2,
     hudName = "",
     classToken = playerClass or "ANY",
-    scale = 0.7,
-    showResourceBar = true,
-    showHealthText = true,
-    powerType = powerPreset.id,
-    barColor = { powerPreset.color[1], powerPreset.color[2], powerPreset.color[3], 1 },
-    barTextMode = powerPreset.defaultText,
+    scale = 0.70,
+    hudX = 2,
+    hudY = -308,
     alwaysShowOOC = true,
     hideWhileMounted = false,
-    abilities = abilities,
-    alerts = alerts,
-    ringEntries = {},
+    snapToGrid = true,
+    gridSize = 6,
+    nextWidgetSeq = seq + 1,
+    widgets = widgets,
   }
 end
 
--- Generate a unique 11-char Base64 UID matching WeakAuras/ForeverAuras format
+-- Migrate v1 fixed-slot configs seamlessly into v2 movable widgets
+function Templates.MigrateV1Config(old)
+  if type(old) ~= "table" then return NS.CreateBlankConfig(false) end
+  if old.schemaVersion == 2 and type(old.widgets) == "table" then
+    return old
+  end
+
+  local cfg = NS.CreateBlankConfig(true)
+  cfg.hudName = old.hudName or ""
+  cfg.classToken = old.classToken or cfg.classToken
+  cfg.scale = old.scale or 0.70
+  cfg.alwaysShowOOC = (old.alwaysShowOOC ~= false)
+  cfg.hideWhileMounted = old.hideWhileMounted and true or false
+
+  local seq = 0
+  local function nextId()
+    seq = seq + 1
+    return "w_" .. seq
+  end
+
+  local v1SlotCoords = {
+    { key = "left_top_1",  x = -196, y = 66, label = "Left Top 1" },
+    { key = "left_top_2",  x = -138, y = 66, label = "Left Top 2" },
+    { key = "left_top_3",  x = -80,  y = 66, label = "Left Top 3" },
+    { key = "left_bot_1",  x = -196, y = 8,  label = "Left Bottom 1" },
+    { key = "left_bot_2",  x = -138, y = 8,  label = "Left Bottom 2" },
+    { key = "left_bot_3",  x = -80,  y = 8,  label = "Left Bottom 3" },
+    { key = "right_top_1", x = 80,   y = 66, label = "Right Top 1" },
+    { key = "right_top_2", x = 138,  y = 66, label = "Right Top 2" },
+    { key = "right_top_3", x = 196,  y = 66, label = "Right Top 3" },
+    { key = "right_bot_1", x = 80,   y = 8,  label = "Right Bottom 1" },
+    { key = "right_bot_2", x = 138,  y = 8,  label = "Right Bottom 2" },
+    { key = "right_bot_3", x = 196,  y = 8,  label = "Right Bottom 3" },
+  }
+  for _, s in ipairs(v1SlotCoords) do
+    local sc = old.abilities and old.abilities[s.key]
+    table.insert(cfg.widgets, Templates.CreateWidget("ability", s.x, s.y, {
+      id = nextId(),
+      label = s.label,
+      spellInput = sc and sc.spellInput or "",
+      spellName = sc and sc.spellName or "",
+      spellId = sc and sc.spellId or nil,
+      readyGlow = sc and sc.readyGlow or false,
+      rangeCheck = sc and sc.rangeCheck or false,
+      dimOnCooldown = (not sc) or (sc.dimOnCooldown ~= false),
+      combatOnly = sc and sc.combatOnly or false,
+      useExactSpellId = sc and sc.useExactSpellId or false,
+    }))
+  end
+
+  local ringEntries = {}
+  for _, e in ipairs(old.ringEntries or {}) do
+    table.insert(ringEntries, {
+      spellInput = e.spellInput or "",
+      spellName = e.spellName or "",
+      spellId = e.spellId,
+      color = e.color or { 0.05, 0.87, 1, 1 },
+    })
+  end
+  table.insert(cfg.widgets, Templates.CreateWidget("ring", 0, 37, {
+    id = nextId(),
+    entries = ringEntries,
+  }))
+
+  if old.showResourceBar ~= false then
+    table.insert(cfg.widgets, Templates.CreateWidget("bar", 0, -40, {
+      id = nextId(),
+      width = 440,
+      height = 28,
+      resourceId = old.powerType or 0,
+      barColor = old.barColor,
+      barTextMode = old.barTextMode or "percent",
+      alwaysShowOOC = cfg.alwaysShowOOC,
+    }))
+  end
+  if old.showHealthText ~= false then
+    table.insert(cfg.widgets, Templates.CreateWidget("text", 142, -40, {
+      id = nextId(),
+      readoutMode = "hp_both",
+      fontSize = 20,
+    }))
+  end
+
+  local v1Alerts = {
+    { key = "alert_top", y = 108 },
+    { key = "alert_mid", y = 38  },
+    { key = "alert_bot", y = -32 },
+  }
+  for _, a in ipairs(v1Alerts) do
+    local ac = old.alerts and old.alerts[a.key]
+    table.insert(cfg.widgets, Templates.CreateWidget("missing_buff", 268, a.y, {
+      id = nextId(),
+      label = ac and ac.label or "",
+      buffsInput = ac and ac.buffsInput or "",
+      warnSeconds = ac and ac.warnSeconds or 0,
+      glow = (not ac) or (ac.glow ~= false),
+      combatOnly = ac and ac.combatOnly or false,
+    }))
+  end
+
+  cfg.nextWidgetSeq = seq + 1
+  return cfg
+end
+
+----------------------------------------------------------------------
+-- ForeverAuras 1.4.71 Export Builders (1:1 unified Form coordinates)
+----------------------------------------------------------------------
 local B64_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789()"
 local function NewUID(used)
   local uid
@@ -167,6 +577,20 @@ local function NewUID(used)
   return uid
 end
 
+local function UniqueChildId(baseId, usedIds)
+  if not usedIds[baseId] then
+    usedIds[baseId] = true
+    return baseId
+  end
+  local n = 2
+  while usedIds[baseId .. " " .. n] do
+    n = n + 1
+  end
+  local finalId = baseId .. " " .. n
+  usedIds[finalId] = true
+  return finalId
+end
+
 local function BaseAnimation()
   return {
     main   = { type = "none", duration_type = "seconds", easeType = "none", easeStrength = 3 },
@@ -184,7 +608,7 @@ local function BaseGroupLoad()
   }
 end
 
-local function BuildChildLoad(cfg, combatMode, spellKnown)
+local function BuildChildLoad(cfg, combatMode)
   local load = {
     use_never = false,
     size = { multi = {} },
@@ -207,10 +631,6 @@ local function BuildChildLoad(cfg, combatMode, spellKnown)
   if cfg.hideWhileMounted then
     load.use_mounted = false
   end
-  if spellKnown and spellKnown ~= "" then
-    load.use_spellknown = true
-    load.spellknown = spellKnown
-  end
   return load
 end
 
@@ -219,8 +639,8 @@ local function MakeGroup(id, parentId, x, y, scale, groupIcon, controlledChildre
     id = id,
     uid = NewUID(usedUids),
     regionType = "group",
-    xOffset = x,
-    yOffset = y,
+    xOffset = x or 0,
+    yOffset = y or 0,
     scale = scale or 1,
     alpha = 1,
     anchorPoint = "CENTER",
@@ -269,15 +689,16 @@ local function MakeGroup(id, parentId, x, y, scale, groupIcon, controlledChildre
   return g
 end
 
-local function MakeSubGlow(r, g, b, useColor, activeByDefault)
+local function MakeSubGlow(glowType, color, useColor, activeByDefault)
+  local c = color or { 1, 1, 1, 1 }
   return {
     type = "subglow",
     glow = activeByDefault and true or false,
-    glowType = "buttonOverlay",
+    glowType = glowType or "buttonOverlay",
     useGlowColor = useColor and true or false,
-    glowColor = { r or 1, g or 1, b or 1, 1 },
+    glowColor = { c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1 },
     glowLines = 8,
-    glowThickness = 1,
+    glowThickness = 2,
     glowLength = 10,
     glowBorder = false,
     glowScale = 1,
@@ -288,13 +709,39 @@ local function MakeSubGlow(r, g, b, useColor, activeByDefault)
   }
 end
 
-local function MakeCooldownTextSubRegion(timeFormat)
+local function MakeSubBorder(styleId, color, visibleByDefault, isBar)
+  if not styleId or styleId == "None" then return nil end
+  local size, offset = 2, 0
+  for _, b in ipairs(Templates.BORDER_STYLES) do
+    if b.id == styleId then
+      size = b.size
+      offset = b.offset
+      break
+    end
+  end
+  local c = color or { 0, 0, 0, 1 }
+  local sub = {
+    type = "subborder",
+    border_visible = (visibleByDefault ~= false),
+    border_edge = styleId,
+    border_size = size,
+    border_offset = offset,
+    border_alpha = 1,
+    border_color = { c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 1 },
+  }
+  if isBar then
+    sub.anchor_area = "bar"
+  end
+  return sub
+end
+
+local function MakeSubText(textStr, fontSize, anchorPoint, timeFormat)
   return {
     type = "subtext",
     text_visible = true,
-    text_text = "%p",
+    text_text = textStr or "%p",
     text_font = "Friz Quadrata TT",
-    text_fontSize = 22,
+    text_fontSize = fontSize or 20,
     text_fontType = "OUTLINE",
     text_color = { 1, 1, 1, 1 },
     text_alpha = 1,
@@ -304,7 +751,7 @@ local function MakeCooldownTextSubRegion(timeFormat)
     text_justify = "CENTER",
     text_selfPoint = "AUTO",
     rotateText = "NONE",
-    anchor_point = "CENTER",
+    anchor_point = anchorPoint or "CENTER",
     anchorXOffset = 0,
     anchorYOffset = 0,
     text_shadowColor = { 0, 0, 0, 1 },
@@ -319,31 +766,108 @@ local function MakeCooldownTextSubRegion(timeFormat)
   }
 end
 
--- Resolve user spell input into the best trigger value (name for multi-rank safety, or exact numeric ID if requested)
-local function ResolveSpellValue(slotCfg)
-  local raw = NS.Trim(slotCfg.spellInput or "")
-  if raw == "" then return nil, nil, nil end
-  local num = tonumber(raw)
-  local resolvedName, icon, resolvedId = NS.GetSpellInfoSafe(num or raw)
-  local displayName = resolvedName or (slotCfg.spellName ~= "" and slotCfg.spellName) or raw
-  local triggerVal
-  if slotCfg.useExactSpellId and (resolvedId or num) then
-    triggerVal = resolvedId or num
-  elseif resolvedName then
-    triggerVal = resolvedName
-  else
-    triggerVal = num or raw
+local function ParseBuffList(csv)
+  local entries = NS.SplitCSV(csv)
+  local names, rankIds = {}, {}
+  local firstName = nil
+  for _, raw in ipairs(entries) do
+    local num = tonumber(raw)
+    local resolvedName = select(1, NS.GetSpellInfoSafe(num or raw))
+    local display = resolvedName or raw
+    if not firstName then firstName = display end
+    table.insert(names, display)
+    if num and not resolvedName then
+      table.insert(rankIds, tostring(num))
+    else
+      table.insert(rankIds, display)
+    end
   end
-  return triggerVal, displayName, icon
+  return names, rankIds, firstName
 end
 
-local function MakeAbilityIcon(cfg, slotDef, slotCfg, parentGroupId, prefix, usedUids)
-  local triggerVal, displayName = ResolveSpellValue(slotCfg)
-  if not triggerVal then return nil end
+-- Helper to read/write ability variant 1..3 cleanly while preserving backward compatibility
+function Templates.GetAbilityVariant(w, idx)
+  idx = idx or 1
+  if idx == 1 then
+    return {
+      spellInput = w.spellInput or "",
+      spellName  = w.spellName or "",
+      spellId    = w.spellId,
+      formId     = w.formId or "any",
+    }
+  end
+  w.altSpells = w.altSpells or {}
+  if type(w.altSpells[idx]) ~= "table" then
+    w.altSpells[idx] = { spellInput = "", spellName = "", spellId = nil, formId = "any" }
+  end
+  return w.altSpells[idx]
+end
 
-  local id = prefix .. " - " .. displayName .. " (" .. slotDef.label .. ")"
+function Templates.SetAbilityVariant(w, idx, fields)
+  idx = idx or 1
+  if idx == 1 then
+    if fields.spellInput ~= nil then w.spellInput = fields.spellInput end
+    if fields.spellName  ~= nil then w.spellName  = fields.spellName  end
+    if fields.spellId    ~= nil or fields.clearSpellId then w.spellId = fields.spellId end
+    if fields.formId     ~= nil then w.formId     = fields.formId     end
+    return
+  end
+  w.altSpells = w.altSpells or {}
+  local entry = w.altSpells[idx]
+  if type(entry) ~= "table" then
+    entry = { spellInput = "", spellName = "", spellId = nil, formId = "any" }
+    w.altSpells[idx] = entry
+  end
+  if fields.spellInput ~= nil then entry.spellInput = fields.spellInput end
+  if fields.spellName  ~= nil then entry.spellName  = fields.spellName  end
+  if fields.spellId    ~= nil or fields.clearSpellId then entry.spellId = fields.spellId end
+  if fields.formId     ~= nil then entry.formId     = fields.formId     end
+end
 
-  -- Trigger 1: Cooldown Progress (Spell) - always visible so icons never disappear when flying/mounted
+function Templates.CountAbilityVariants(w)
+  local n = 0
+  for idx = 1, 3 do
+    local v = Templates.GetAbilityVariant(w, idx)
+    if NS.Trim(v.spellInput or "") ~= "" then
+      n = n + 1
+    end
+  end
+  return n
+end
+
+-- 1. Ability Cooldown Icon (supports up to 3 Form/Stance-specific skills sharing one icon slot!)
+local function BuildSingleAbilityVariantAura(cfg, w, variant, parentId, prefix, usedUids, usedIds)
+  local raw = NS.Trim(variant.spellInput or "")
+  if raw == "" then return nil end
+  local num = tonumber(raw)
+  local resolvedName, resolvedIcon, resolvedId = NS.GetSpellInfoSafe(num or raw)
+  local fallbackId = tonumber(variant.spellId)
+  if (not resolvedId or not resolvedIcon) and fallbackId then
+    local fn, fi, fid = NS.GetSpellInfoSafe(fallbackId)
+    resolvedName = resolvedName or fn
+    resolvedIcon = resolvedIcon or fi
+    resolvedId = resolvedId or fid or fallbackId
+  end
+  local displayName = resolvedName or (variant.spellName ~= "" and variant.spellName) or raw
+  local triggerVal = resolvedId or num or fallbackId or resolvedName or raw
+  local exactSpell = (w.useExactSpellId and true or false) or (type(triggerVal) == "number" and Templates.CountAbilityVariants(w) > 1)
+
+  local formSpec = nil
+  if variant.formId and variant.formId ~= "any" then
+    for _, ff in ipairs(Templates.FORM_FILTERS) do
+      if ff.id == variant.formId then
+        formSpec = ff
+        break
+      end
+    end
+  end
+
+  local baseName = prefix .. " - " .. displayName
+  if formSpec then
+    baseName = baseName .. " [" .. formSpec.label .. "]"
+  end
+  local id = UniqueChildId(baseName, usedIds)
+
   local triggers = {
     [1] = {
       untrigger = {},
@@ -355,7 +879,7 @@ local function MakeAbilityIcon(cfg, slotDef, slotCfg, parentGroupId, prefix, use
         debuffType = "HELPFUL",
         spellName = triggerVal,
         use_spellName = true,
-        use_exact_spellName = slotCfg.useExactSpellId and true or false,
+        use_exact_spellName = exactSpell,
         genericShowOn = "showAlways",
         use_genericShowOn = true,
         use_inverse = false,
@@ -371,29 +895,85 @@ local function MakeAbilityIcon(cfg, slotDef, slotCfg, parentGroupId, prefix, use
       },
     },
     disjunctive = "any",
-    activeTriggerMode = -10,
+    activeTriggerMode = 1,
   }
 
-  local subRegions = {
-    { type = "subbackground" },
-    MakeCooldownTextSubRegion(0),
-  }
+  local subRegions = { { type = "subbackground" } }
+  if w.showCooldownText ~= false then
+    table.insert(subRegions, MakeSubText("%p", math.max(14, math.floor((w.height or 48) * 0.45)), "CENTER", 0))
+  end
+  local staticBorder = MakeSubBorder(w.borderStyle, w.borderColor, true, false)
+  local staticBorderIdx = nil
+  if staticBorder then
+    table.insert(subRegions, staticBorder)
+    staticBorderIdx = #subRegions
+  end
+
+  local function BuildHideChanges()
+    local ch = { { property = "alpha", value = 0 } }
+    if staticBorderIdx then
+      table.insert(ch, { property = "sub." .. staticBorderIdx .. ".border_visible", value = false })
+    end
+    return ch
+  end
 
   local conditions = {}
-  local nextTrig = 2
-  local usableTrigIdx, rangeTrigIdx
-  local readyGlowSubIdx, rangeGlowSubIdx
-
-  -- Dim on cooldown (verified reliable on WoW Forever)
-  if slotCfg.dimOnCooldown ~= false then
+  -- Never dim unless actually on cooldown (walking/riding/flying safe!)
+  if w.dimOnCooldown ~= false then
     table.insert(conditions, {
       check = { trigger = 1, variable = "onCooldown", value = 1 },
       changes = { { property = "desaturate", value = true } },
     })
   end
 
-  -- Optional Action Usable trigger (for ready glow)
-  if slotCfg.readyGlow then
+  if w.lowResourceTint then
+    local lrc = w.lowResourceColor or { 0.35, 0.45, 1.00, 1 }
+    table.insert(conditions, {
+      check = {
+        trigger = -2,
+        variable = "AND",
+        checks = {
+          { trigger = 1, variable = "onCooldown",            value = 0 },
+          { trigger = 1, variable = "insufficientResources", value = 1 },
+        },
+      },
+      changes = {
+        { property = "color", value = { lrc[1] or 0.35, lrc[2] or 0.45, lrc[3] or 1.0, 1 } },
+      },
+    })
+  end
+
+  local nextTrig = 2
+  local formTrigIdx, usableTrigIdx, rangeTrigIdx
+  local readySubIdx, rangeSubIdx
+  local rangeIsSolidBorder = (w.rangeStyle == "solidBorder")
+
+  -- Optional Form / Stance gate (swaps skills in-place immediately on shapeshift, even in combat!)
+  if formSpec then
+    formTrigIdx = nextTrig
+    nextTrig = nextTrig + 1
+    local formTrig = {
+      type = "unit",
+      event = "Stance/Form/Aura",
+      unit = "player",
+      use_inverse = false,
+    }
+    if formSpec.multi then
+      formTrig.use_formID = false
+      formTrig.formID = { multi = formSpec.multi }
+    else
+      formTrig.use_formID = true
+      formTrig.formID = { single = formSpec.single, multi = {} }
+    end
+    triggers[formTrigIdx] = { untrigger = {}, trigger = formTrig }
+
+    table.insert(conditions, {
+      check = { trigger = formTrigIdx, variable = "show", value = 0 },
+      changes = BuildHideChanges(),
+    })
+  end
+
+  if w.readyGlow or w.hideUntilUsable then
     usableTrigIdx = nextTrig
     nextTrig = nextTrig + 1
     triggers[usableTrigIdx] = {
@@ -406,6 +986,7 @@ local function MakeAbilityIcon(cfg, slotDef, slotCfg, parentGroupId, prefix, use
         debuffType = "HELPFUL",
         spellName = triggerVal,
         use_spellName = true,
+        use_exact_spellName = exactSpell,
         genericShowOn = "showAlways",
         use_genericShowOn = true,
         use_inverse = false,
@@ -417,12 +998,13 @@ local function MakeAbilityIcon(cfg, slotDef, slotCfg, parentGroupId, prefix, use
         subeventSuffix = "_CAST_START",
       },
     }
-    table.insert(subRegions, MakeSubGlow(1, 1, 1, false, false))
-    readyGlowSubIdx = #subRegions
+    if w.readyGlow then
+      table.insert(subRegions, MakeSubGlow(w.readyGlowType or "buttonOverlay", w.readyGlowColor, w.useReadyGlowColor, false))
+      readySubIdx = #subRegions
+    end
   end
 
-  -- Optional Spell in Range trigger (blue border when target is out of range)
-  if slotCfg.rangeCheck then
+  if w.rangeCheck then
     rangeTrigIdx = nextTrig
     nextTrig = nextTrig + 1
     triggers[rangeTrigIdx] = {
@@ -435,85 +1017,100 @@ local function MakeAbilityIcon(cfg, slotDef, slotCfg, parentGroupId, prefix, use
         debuffType = "HELPFUL",
         spellName = triggerVal,
         use_spellName = true,
-        use_exact_spellName = slotCfg.useExactSpellId and true or false,
+        use_exact_spellName = exactSpell,
         genericShowOn = "showOnCooldown",
         use_genericShowOn = true,
         use_track = true,
       },
     }
-    table.insert(subRegions, MakeSubGlow(0, 0.39, 1, true, false))
-    rangeGlowSubIdx = #subRegions
+    if rangeIsSolidBorder then
+      table.insert(subRegions, MakeSubBorder("Square Full White", w.rangeColor or { 0, 0.42, 1, 1 }, false, false))
+    else
+      table.insert(subRegions, MakeSubGlow(w.rangeStyle or "buttonOverlay", w.rangeColor or { 0, 0.42, 1, 1 }, true, false))
+    end
+    rangeSubIdx = #subRegions
   end
 
-  -- Wire ready glow condition
-  if readyGlowSubIdx and usableTrigIdx then
+  if readySubIdx and usableTrigIdx then
+    local checks = {
+      { trigger = 1,             variable = "onCooldown", value = 0 },
+      { trigger = usableTrigIdx, variable = "show",       value = 1 },
+    }
+    if formTrigIdx then
+      table.insert(checks, { trigger = formTrigIdx, variable = "show", value = 1 })
+    end
     if rangeTrigIdx then
+      table.insert(checks, { trigger = rangeTrigIdx, variable = "show", value = 1 })
+    end
+    table.insert(conditions, {
+      check = { trigger = -2, variable = "AND", checks = checks },
+      changes = { { property = "sub." .. readySubIdx .. ".glow", value = true } },
+    })
+  end
+
+  if rangeSubIdx and rangeTrigIdx then
+    local prop = rangeIsSolidBorder and ("sub." .. rangeSubIdx .. ".border_visible") or ("sub." .. rangeSubIdx .. ".glow")
+    local rangeChecks = {}
+    if formTrigIdx then
+      table.insert(rangeChecks, { trigger = formTrigIdx, variable = "show", value = 1 })
+    end
+    if w.hideUntilUsable and usableTrigIdx then
+      table.insert(rangeChecks, { trigger = 1, variable = "onCooldown", value = 0 })
+      table.insert(rangeChecks, { trigger = usableTrigIdx, variable = "show", value = 1 })
+    end
+    table.insert(rangeChecks, { trigger = rangeTrigIdx, variable = "show", value = 0 })
+
+    if #rangeChecks == 1 then
       table.insert(conditions, {
-        check = {
-          trigger = -2,
-          variable = "AND",
-          checks = {
-            { trigger = 1,             variable = "onCooldown", value = 0 },
-            { trigger = usableTrigIdx, variable = "show",       value = 1 },
-            { trigger = rangeTrigIdx,  variable = "show",       value = 1 },
-          },
-        },
-        changes = { { property = "sub." .. readyGlowSubIdx .. ".glow", value = true } },
+        check = rangeChecks[1],
+        changes = { { property = prop, value = true } },
       })
     else
       table.insert(conditions, {
-        check = {
-          trigger = -2,
-          variable = "AND",
-          checks = {
-            { trigger = 1,             variable = "onCooldown", value = 0 },
-            { trigger = usableTrigIdx, variable = "show",       value = 1 },
-          },
-        },
-        changes = { { property = "sub." .. readyGlowSubIdx .. ".glow", value = true } },
+        check = { trigger = -2, variable = "AND", checks = rangeChecks },
+        changes = { { property = prop, value = true } },
       })
     end
   end
 
-  -- Wire out-of-range blue glow condition (glow only; never dim unless on cooldown)
-  if rangeGlowSubIdx and rangeTrigIdx then
+  if w.hideUntilUsable and usableTrigIdx then
     table.insert(conditions, {
-      check = { trigger = rangeTrigIdx, variable = "show", value = 0 },
-      changes = {
-        { property = "sub." .. rangeGlowSubIdx .. ".glow", value = true },
-      },
+      check = { trigger = usableTrigIdx, variable = "show", value = 0 },
+      changes = BuildHideChanges(),
+    })
+    table.insert(conditions, {
+      check = { trigger = 1, variable = "onCooldown", value = 1 },
+      changes = BuildHideChanges(),
     })
   end
 
-  local combatMode = nil
-  if slotCfg.combatOnly or not cfg.alwaysShowOOC then
-    combatMode = "combat"
-  end
+  local combatMode = (w.combatOnly or not cfg.alwaysShowOOC) and "combat" or nil
 
   return {
     id = id,
     uid = NewUID(usedUids),
-    parent = parentGroupId,
+    parent = parentId,
     regionType = "icon",
-    width = 48,
-    height = 48,
-    xOffset = slotDef.x,
-    yOffset = slotDef.y,
+    width = w.width or 48,
+    height = w.height or 48,
+    xOffset = w.x or 0,
+    yOffset = w.y or 0,
     anchorPoint = "CENTER",
     selfPoint = "CENTER",
     anchorFrameType = "SCREEN",
-    frameStrata = 1,
+    frameStrata = 2,
     alpha = 1,
     zoom = 0,
     icon = true,
     iconSource = -1,
+    displayIcon = resolvedIcon,
     keepAspectRatio = true,
     desaturate = false,
     inverse = false,
     cooldown = false,
     cooldownSwipe = false,
     cooldownEdge = false,
-    cooldownTextDisabled = false,
+    cooldownTextDisabled = true,
     useCooldownModRate = true,
     color = { 1, 1, 1, 1 },
     adjustedMin = "",
@@ -531,93 +1128,262 @@ local function MakeAbilityIcon(cfg, slotDef, slotCfg, parentGroupId, prefix, use
     subRegions = subRegions,
     triggers = triggers,
     conditions = conditions,
-    load = BuildChildLoad(cfg, combatMode, nil),
+    load = BuildChildLoad(cfg, combatMode),
   }
 end
 
--- Parse comma-separated buffs into auraRankSpellIDs & auranames arrays (exact ForeverAuras secretAura native format)
-local function ParseBuffList(csv)
-  local entries = NS.SplitCSV(csv)
-  local names, rankIds = {}, {}
-  local firstName = nil
-  for _, raw in ipairs(entries) do
-    local num = tonumber(raw)
-    local resolvedName, _, resolvedId = NS.GetSpellInfoSafe(num or raw)
-    local display = resolvedName or raw
-    if not firstName then firstName = display end
-    table.insert(names, display)
-    -- Using spell name in auraRankSpellIDs matches all ranks in ForeverAuras (verified on Aura Missing Alert & Seals)
-    if num and not resolvedName then
-      table.insert(rankIds, tostring(num))
-    else
-      table.insert(rankIds, display)
+local function ExportAbilityWidget(cfg, w, parentId, prefix, usedUids, usedIds)
+  local list = {}
+  for idx = 1, 3 do
+    local variant = Templates.GetAbilityVariant(w, idx)
+    local aura = BuildSingleAbilityVariantAura(cfg, w, variant, parentId, prefix, usedUids, usedIds)
+    if aura then
+      table.insert(list, aura)
     end
   end
-  return names, rankIds, firstName
+  return (#list > 0) and list or nil
 end
 
-local function MakeMissingBuffAlert(cfg, slotDef, alertCfg, parentGroupId, prefix, usedUids)
-  local names, rankIds, firstName = ParseBuffList(alertCfg.buffsInput or "")
-  if #names == 0 then return nil end
-
-  local label = NS.Trim(alertCfg.label or "")
-  if label == "" then label = firstName end
-  local id = prefix .. " - " .. label .. " Missing"
-
-  local warnSec = tonumber(alertCfg.warnSeconds) or 0
-  local useRem = warnSec > 0
-
-  local trigger = {
-    type = "secretAura",
-    auraTracking = "native",
-    unit = "player",
-    debuffType = "HELPFUL",
-    auraReadableSettings = { debuffType = "HELPFUL" },
-    secretShowOn = "showOnMissing",
-    secretUseSpellIDs = false,
-    secretUseRankSpellIDs = true,
-    auraRankSpellIDs = rankIds,
-    auranames = names,
-    auraspellids = {},
-    useName = true,
-    useExactSpellId = false,
-    matchesShowOn = "showOnActive",
-    names = {},
-    spellIds = {},
-    event = "Health",
-    subeventPrefix = "SPELL",
-    subeventSuffix = "_CAST_START",
-    useRem = useRem,
-    rem = tostring(useRem and warnSec or 300),
-    remOperator = "<=",
-    secretUseRem = useRem,
-    secretRem = tostring(useRem and warnSec or 300),
-    secretRemOperator = "<",
+-- 1b. Item / Equipment Slot Cooldown Icon
+local function ExportItemWidget(cfg, w, parentId, prefix, usedUids, usedIds)
+  local isEquipSlot = (type(w.slotMode) == "number")
+  local triggers = {
+    disjunctive = "any",
+    activeTriggerMode = 1,
   }
+  local id
+  local hasCountTrigger = false
+  local resolvedIcon = nil
 
-  local subRegions = {
-    { type = "subbackground" },
-    MakeSubGlow(1, 1, 1, false, alertCfg.glow ~= false),
-  }
-  if useRem then
-    table.insert(subRegions, MakeCooldownTextSubRegion(1))
+  if isEquipSlot then
+    local slotNum = w.slotMode
+    local slotLabel = "Slot " .. tostring(slotNum)
+    for _, es in ipairs(Templates.EQUIP_SLOTS) do
+      if es.id == slotNum then
+        slotLabel = es.label
+        break
+      end
+    end
+    _, resolvedIcon = NS.GetEquippedSlotPreview(slotNum)
+    id = UniqueChildId(prefix .. " - " .. slotLabel, usedIds)
+    triggers[1] = {
+      untrigger = {},
+      trigger = {
+        type = "item",
+        event = "Cooldown Progress (Equipment Slot)",
+        itemSlot = slotNum,
+        use_itemSlot = true,
+        genericShowOn = "showAlways",
+        use_genericShowOn = true,
+        use_showgcd = false,
+        remaining = "3",
+        remaining_operator = "<=",
+        use_remaining = false,
+      },
+    }
+  else
+    local raw = NS.Trim(w.itemInput or "")
+    if raw == "" and not w.itemId then return nil end
+    local resolvedName, itemIcon, resolvedId = NS.GetItemInfoSafe(w.itemId or tonumber(raw) or raw)
+    resolvedIcon = itemIcon
+    local itemIdNum = tonumber(resolvedId) or tonumber(w.itemId) or tonumber(raw:match("item:(%d+)")) or tonumber(raw)
+    local itemKey = itemIdNum or resolvedName or raw
+    local displayName = resolvedName or (w.itemName ~= "" and w.itemName) or ("Item " .. tostring(itemKey))
+    id = UniqueChildId(prefix .. " - " .. displayName, usedIds)
+
+    triggers[1] = {
+      untrigger = {},
+      trigger = {
+        type = "item",
+        event = "Cooldown Progress (Item)",
+        itemName = itemKey,
+        use_itemName = true,
+        genericShowOn = "showAlways",
+        use_genericShowOn = true,
+        use_showgcd = false,
+        remaining = "3",
+        remaining_operator = "<=",
+        use_remaining = false,
+      },
+    }
+
+    if w.showItemCount or w.dimWhenZero or w.hideUntilReady then
+      hasCountTrigger = true
+      triggers[2] = {
+        untrigger = {},
+        trigger = {
+          type = "item",
+          event = "Item Count",
+          itemName = itemKey,
+          use_itemName = true,
+          use_includeCharges = true,
+          use_count = false,
+          count = "0",
+          count_operator = ">=",
+        },
+      }
+    end
   end
 
-  local combatMode = alertCfg.combatOnly and "combat" or nil
+  local subRegions = { { type = "subbackground" } }
+  if w.showCooldownText ~= false then
+    table.insert(subRegions, MakeSubText("%p", math.max(14, math.floor((w.height or 48) * 0.45)), "CENTER", 0))
+  end
+  if w.showItemCount and hasCountTrigger then
+    table.insert(subRegions, MakeSubText("%2.s", math.max(12, math.floor((w.height or 48) * 0.34)), "INNER_BOTTOMRIGHT", 0))
+  end
+  local staticBorder = MakeSubBorder(w.borderStyle, w.borderColor, true, false)
+  local staticBorderIdx = nil
+  if staticBorder then
+    table.insert(subRegions, staticBorder)
+    staticBorderIdx = #subRegions
+  end
+
+  local readySubIdx = nil
+  if w.readyGlow then
+    table.insert(subRegions, MakeSubGlow(w.readyGlowType or "buttonOverlay", w.readyGlowColor, w.useReadyGlowColor, false))
+    readySubIdx = #subRegions
+  end
+
+  local conditions = {}
+  if w.dimOnCooldown ~= false then
+    table.insert(conditions, {
+      check = { trigger = 1, variable = "onCooldown", value = 1 },
+      changes = { { property = "desaturate", value = true } },
+    })
+  end
+  if w.dimWhenZero and hasCountTrigger then
+    table.insert(conditions, {
+      check = { trigger = 2, variable = "stacks", op = "==", value = "0" },
+      changes = { { property = "desaturate", value = true } },
+    })
+  end
+  if readySubIdx then
+    if hasCountTrigger and (w.dimWhenZero or w.hideUntilReady) then
+      table.insert(conditions, {
+        check = {
+          trigger = -2,
+          variable = "AND",
+          checks = {
+            { trigger = 1, variable = "onCooldown", value = 0 },
+            { trigger = 2, variable = "stacks", op = ">", value = "0" },
+          },
+        },
+        changes = { { property = "sub." .. readySubIdx .. ".glow", value = true } },
+      })
+    else
+      table.insert(conditions, {
+        check = { trigger = 1, variable = "onCooldown", value = 0 },
+        changes = { { property = "sub." .. readySubIdx .. ".glow", value = true } },
+      })
+    end
+  end
+
+  if w.hideUntilReady then
+    local function BuildItemHideChanges()
+      local ch = { { property = "alpha", value = 0 } }
+      if staticBorderIdx then
+        table.insert(ch, { property = "sub." .. staticBorderIdx .. ".border_visible", value = false })
+      end
+      return ch
+    end
+    table.insert(conditions, {
+      check = { trigger = 1, variable = "onCooldown", value = 1 },
+      changes = BuildItemHideChanges(),
+    })
+    if hasCountTrigger then
+      table.insert(conditions, {
+        check = { trigger = 2, variable = "stacks", op = "==", value = "0" },
+        changes = BuildItemHideChanges(),
+      })
+    end
+  end
+
+  local combatMode = (w.combatOnly or not cfg.alwaysShowOOC) and "combat" or nil
 
   return {
     id = id,
     uid = NewUID(usedUids),
-    parent = parentGroupId,
+    parent = parentId,
     regionType = "icon",
-    width = 60,
-    height = 60,
-    xOffset = slotDef.x,
-    yOffset = slotDef.y,
+    width = w.width or 48,
+    height = w.height or 48,
+    xOffset = w.x or 0,
+    yOffset = w.y or 0,
     anchorPoint = "CENTER",
     selfPoint = "CENTER",
     anchorFrameType = "SCREEN",
-    frameStrata = 1,
+    frameStrata = 2,
+    alpha = 1,
+    zoom = 0,
+    icon = true,
+    iconSource = -1,
+    displayIcon = resolvedIcon,
+    keepAspectRatio = true,
+    desaturate = false,
+    inverse = false,
+    cooldown = false,
+    cooldownSwipe = false,
+    cooldownEdge = false,
+    cooldownTextDisabled = true,
+    useCooldownModRate = true,
+    color = { 1, 1, 1, 1 },
+    adjustedMin = "",
+    adjustedMax = "",
+    useAdjustededMin = false,
+    useAdjustededMax = false,
+    progressSource = { -1, "" },
+    internalVersion = 91,
+    tocversion = 16001,
+    information = { showNilIsFalse = true, forceEvents = true },
+    animation = BaseAnimation(),
+    actions = { init = {}, start = {}, finish = {} },
+    authorOptions = {},
+    config = {},
+    subRegions = subRegions,
+    triggers = triggers,
+    conditions = conditions,
+    load = BuildChildLoad(cfg, combatMode),
+  }
+end
+
+-- 2. Missing Buff Alert Icon
+local function ExportMissingBuffWidget(cfg, w, parentId, prefix, usedUids, usedIds)
+  local names, rankIds, firstName = ParseBuffList(w.buffsInput or "")
+  if #names == 0 then return nil end
+
+  local label = NS.Trim(w.label or "")
+  if label == "" then label = firstName end
+  local id = UniqueChildId(prefix .. " - " .. label .. " Missing", usedIds)
+
+  local warnSec = tonumber(w.warnSeconds) or 0
+  local useRem = warnSec > 0
+
+  local subRegions = { { type = "subbackground" } }
+  local staticBorder = MakeSubBorder(w.borderStyle, w.borderColor, true, false)
+  if staticBorder then table.insert(subRegions, staticBorder) end
+  if w.glow ~= false then
+    table.insert(subRegions, MakeSubGlow(w.glowType or "buttonOverlay", w.glowColor, w.useGlowColor, true))
+  end
+  if useRem then
+    table.insert(subRegions, MakeSubText("%p", 20, "CENTER", 1))
+  end
+
+  local combatMode = w.combatOnly and "combat" or nil
+
+  return {
+    id = id,
+    uid = NewUID(usedUids),
+    parent = parentId,
+    regionType = "icon",
+    width = w.width or 60,
+    height = w.height or 60,
+    xOffset = w.x or 0,
+    yOffset = w.y or 0,
+    anchorPoint = "CENTER",
+    selfPoint = "CENTER",
+    anchorFrameType = "SCREEN",
+    frameStrata = 2,
     alpha = 1,
     zoom = 0,
     icon = true,
@@ -646,160 +1412,131 @@ local function MakeMissingBuffAlert(cfg, slotDef, alertCfg, parentGroupId, prefi
     config = {},
     subRegions = subRegions,
     triggers = {
-      [1] = { untrigger = {}, trigger = trigger },
-      secretFallback = "none",
-      disjunctive = "any",
-      activeTriggerMode = 1,
-    },
-    conditions = {},
-    load = BuildChildLoad(cfg, combatMode, nil),
-  }
-end
-
-local function MakeCenterRingAura(cfg, entry, idx, parentGroupId, prefix, usedUids)
-  local raw = NS.Trim(entry.spellInput or "")
-  if raw == "" then return nil end
-  local num = tonumber(raw)
-  local resolvedName = select(1, NS.GetSpellInfoSafe(num or raw))
-  local displayName = resolvedName or (entry.spellName ~= "" and entry.spellName) or raw
-  local matchKey = resolvedName or tostring(num or raw)
-
-  local col = entry.color or { 0.05, 0.87, 1.0, 1 }
-  local id = prefix .. " - Ring " .. idx .. " (" .. displayName .. ")"
-
-  local combatMode = (not cfg.alwaysShowOOC) and "combat" or nil
-
-  return {
-    id = id,
-    uid = NewUID(usedUids),
-    parent = parentGroupId,
-    regionType = "progresstexture",
-    width = 120,
-    height = 120,
-    xOffset = 250.32,
-    yOffset = 120.38,
-    anchorPoint = "CENTER",
-    selfPoint = "CENTER",
-    anchorFrameType = "SCREEN",
-    anchorFrameParent = false,
-    frameStrata = 1,
-    alpha = 1,
-    zoom = 0,
-    crop_x = 0.41,
-    crop_y = 0.41,
-    startAngle = 0,
-    endAngle = 360,
-    rotation = 0,
-    auraRotation = 0,
-    mirror = false,
-    inverse = false,
-    orientation = "ANTICLOCKWISE",
-    slantMode = "INSIDE",
-    compress = false,
-    smoothProgress = false,
-    sameTexture = true,
-    foregroundTexture = "166750",
-    backgroundTexture = "Interface\\Addons\\WeakAuras\\PowerAurasMedia\\Auras\\Aura3",
-    foregroundColor = { col[1], col[2], col[3], col[4] or 1 },
-    backgroundColor = { 1, 0.97, 1, 0 },
-    blendMode = "ADD",
-    textureWrapMode = "CLAMPTOBLACKADDITIVE",
-    desaturate = false,
-    desaturateForeground = false,
-    desaturateBackground = false,
-    user_x = 0,
-    user_y = 0,
-    adjustedMin = "0",
-    adjustedMax = "10",
-    useAdjustededMin = false,
-    useAdjustededMax = false,
-    progressSource = { -1, "" },
-    blizzardAuraDisplay = { actionSounds = true, sharedDisplay = true },
-    internalVersion = 91,
-    tocversion = 16001,
-    information = { ignoreOptionsEventErrors = true, forceEvents = true, showNilIsFalse = true },
-    animation = BaseAnimation(),
-    actions = { init = {}, start = {}, finish = {} },
-    authorOptions = {},
-    config = {},
-    conditions = {},
-    subRegions = { { type = "subbackground" } },
-    triggers = {
       [1] = {
         untrigger = {},
         trigger = {
           type = "secretAura",
           auraTracking = "native",
           unit = "player",
-          use_unit = true,
           debuffType = "HELPFUL",
           auraReadableSettings = { debuffType = "HELPFUL" },
+          secretShowOn = "showOnMissing",
           secretUseSpellIDs = false,
           secretUseRankSpellIDs = true,
-          auraRankSpellIDs = { matchKey },
-          auranames = { displayName },
+          auraRankSpellIDs = rankIds,
+          auranames = names,
           auraspellids = {},
           useName = true,
           useExactSpellId = false,
-          showOn = "showOnActive",
-          use_showOn = true,
+          matchesShowOn = "showOnActive",
           names = {},
           spellIds = {},
-          event = "Conditions",
+          event = "Health",
           subeventPrefix = "SPELL",
-          subeventSuffix = "_CAST_SUCCESS",
-          unevent = "auto",
+          subeventSuffix = "_CAST_START",
+          useRem = useRem,
+          rem = tostring(useRem and warnSec or 300),
+          remOperator = "<=",
+          secretUseRem = useRem,
+          secretRem = tostring(useRem and warnSec or 300),
+          secretRemOperator = "<",
         },
       },
+      secretFallback = "none",
       disjunctive = "any",
       activeTriggerMode = 1,
     },
-    load = BuildChildLoad(cfg, combatMode, nil),
+    conditions = {},
+    load = BuildChildLoad(cfg, combatMode),
   }
 end
 
-local function MakeCenterRingIcon(cfg, entries, parentGroupId, prefix, usedUids)
-  local matchKeys, displayNames = {}, {}
-  for _, entry in ipairs(entries) do
-    local raw = NS.Trim(entry.spellInput or "")
-    if raw ~= "" then
-      local num = tonumber(raw)
-      local resolvedName = select(1, NS.GetSpellInfoSafe(num or raw))
-      local displayName = resolvedName or (entry.spellName ~= "" and entry.spellName) or raw
-      table.insert(matchKeys, resolvedName or tostring(num or raw))
-      table.insert(displayNames, displayName)
-    end
-  end
-  if #matchKeys == 0 then return nil end
+-- 3. Active Buff / Target Debuff Icon
+local function ExportActiveAuraWidget(cfg, w, parentId, prefix, usedUids, usedIds)
+  local names, rankIds, firstName = ParseBuffList(w.buffsInput or "")
+  if #names == 0 then return nil end
 
-  local combatMode = (not cfg.alwaysShowOOC) and "combat" or nil
+  local label = NS.Trim(w.label or "")
+  if label == "" then label = firstName end
+  local id = UniqueChildId(prefix .. " - " .. label .. " Active", usedIds)
+
+  local unit = (w.unit == "target") and "target" or "player"
+  local debuffType = (w.debuffType == "HARMFUL") and "HARMFUL" or "HELPFUL"
+  local minStacks = tonumber(w.minStacks) or 0
+  local useStacks = minStacks > 0
+
+  local subRegions = { { type = "subbackground" } }
+  local staticBorder = MakeSubBorder(w.borderStyle, w.borderColor, true, false)
+  if staticBorder then table.insert(subRegions, staticBorder) end
+  if w.glow then
+    table.insert(subRegions, MakeSubGlow(w.glowType or "buttonOverlay", w.glowColor, w.useGlowColor, true))
+  end
+  if w.showTimer ~= false then
+    table.insert(subRegions, MakeSubText("%p", math.max(13, math.floor((w.height or 48) * 0.40)), "CENTER", 0))
+  end
+  if w.showStacks ~= false then
+    table.insert(subRegions, MakeSubText("%s", math.max(12, math.floor((w.height or 48) * 0.34)), "INNER_BOTTOMRIGHT", 0))
+  end
+
+  local trig = {
+    type = "secretAura",
+    auraTracking = "native",
+    unit = unit,
+    debuffType = debuffType,
+    auraReadableSettings = { debuffType = debuffType },
+    secretShowOn = "showOnActive",
+    secretUseSpellIDs = false,
+    secretUseRankSpellIDs = true,
+    auraRankSpellIDs = rankIds,
+    auranames = names,
+    auraspellids = {},
+    useName = true,
+    useExactSpellId = false,
+    ownOnly = (w.ownOnly ~= false),
+    matchesShowOn = "showOnActive",
+    names = {},
+    spellIds = {},
+    event = "Health",
+    subeventPrefix = "SPELL",
+    subeventSuffix = "_CAST_START",
+  }
+  if w.ownOnly ~= false then
+    trig.nativeFilters = { PLAYER = true }
+  end
+  if useStacks then
+    trig.secretUseStacks = true
+    trig.secretStacksOperator = ">="
+    trig.secretStacks = tostring(minStacks)
+  end
+
+  local combatMode = w.combatOnly and "combat" or nil
 
   return {
-    id = prefix .. " - Center Ring Icon",
+    id = id,
     uid = NewUID(usedUids),
-    parent = parentGroupId,
+    parent = parentId,
     regionType = "icon",
-    width = 52,
-    height = 52,
-    xOffset = 250.55,
-    yOffset = 120,
+    width = w.width or 48,
+    height = w.height or 48,
+    xOffset = w.x or 0,
+    yOffset = w.y or 0,
     anchorPoint = "CENTER",
     selfPoint = "CENTER",
     anchorFrameType = "SCREEN",
-    frameStrata = 1,
+    frameStrata = 2,
     alpha = 1,
     zoom = 0,
     icon = true,
     iconSource = -1,
-    keepAspectRatio = false,
+    displayIcon = resolvedIcon,
+    keepAspectRatio = true,
     desaturate = false,
     inverse = true,
-    cooldown = false,
-    cooldownSwipe = false,
+    cooldown = true,
+    cooldownSwipe = true,
     cooldownEdge = false,
     cooldownTextDisabled = true,
     useCooldownModRate = true,
-    useTooltip = true,
     color = { 1, 1, 1, 1 },
     adjustedMin = "",
     adjustedMax = "",
@@ -811,126 +1548,682 @@ local function MakeCenterRingIcon(cfg, entries, parentGroupId, prefix, usedUids)
     tocversion = 16001,
     information = { showNilIsFalse = true, forceEvents = true },
     animation = BaseAnimation(),
-    actions = { init = {}, start = { do_sound = false }, finish = {} },
-    authorOptions = {},
-    config = {},
-    subRegions = {
-      { type = "subbackground" },
-      MakeSubGlow(0.56, 0, 0.01, false, false),
-    },
-    triggers = {
-      [1] = {
-        untrigger = {},
-        trigger = {
-          type = "secretAura",
-          auraTracking = "native",
-          processedAuraType = "any",
-          unit = "player",
-          debuffType = "HELPFUL",
-          nativeFilters = { PLAYER = true },
-          auraReadableSettings = { debuffType = "HELPFUL" },
-          secretUseSpellIDs = false,
-          secretUseRankSpellIDs = true,
-          secretShowOn = "showAlways",
-          auraRankSpellIDs = matchKeys,
-          auranames = displayNames,
-          auraspellids = {},
-          ownOnly = true,
-          useExactSpellId = false,
-          matchesShowOn = "showOnActive",
-          useMatch_count = true,
-          match_count = "0",
-          match_countOperator = ">",
-          names = {},
-          spellIds = {},
-          event = "Health",
-          subeventPrefix = "SPELL",
-          subeventSuffix = "_CAST_START",
-        },
-      },
-      disjunctive = "any",
-      activeTriggerMode = 1,
-    },
-    conditions = {
-      {
-        linked = false,
-        check = { trigger = 1, variable = "faAuraActive", value = 0 },
-        changes = { { property = "desaturate", value = true } },
-      },
-    },
-    load = BuildChildLoad(cfg, combatMode, nil),
-  }
-end
-
-local function MakeHealthText(cfg, parentGroupId, prefix, usedUids)
-  local combatMode = (not cfg.alwaysShowOOC) and "combat" or nil
-  return {
-    id = prefix .. " - Health %",
-    uid = NewUID(usedUids),
-    parent = parentGroupId,
-    regionType = "text",
-    xOffset = 164.50,
-    yOffset = -220.21,
-    anchorPoint = "CENTER",
-    selfPoint = "BOTTOM",
-    anchorFrameType = "SCREEN",
-    frameStrata = 4,
-    alpha = 1,
-    font = "Friz Quadrata TT",
-    fontSize = 20,
-    outline = "OUTLINE",
-    justify = "LEFT",
-    automaticWidth = "Auto",
-    fixedWidth = 200,
-    wordWrap = "WordWrap",
-    color = { 1, 1, 1, 1 },
-    shadowColor = { 0, 0, 0, 1 },
-    shadowXOffset = 1,
-    shadowYOffset = -1,
-    displayText = "%t \226\128\162 %1.percenthealth%",
-    customTextUpdate = "event",
-    ["displayText_format_1.health_format"] = "BigNumber",
-    ["displayText_format_1.health_big_number_format"] = "AbbreviateNumbers",
-    ["displayText_format_1.health_decimal_precision"] = 1,
-    ["displayText_format_1.health_pad"] = false,
-    ["displayText_format_1.health_pad_mode"] = "left",
-    ["displayText_format_1.health_pad_max"] = 8,
-    ["displayText_format_1.percenthealth_format"] = "Number",
-    ["displayText_format_1.percenthealth_big_number_format"] = "AbbreviateNumbers",
-    ["displayText_format_1.percenthealth_decimal_precision"] = 0,
-    ["displayText_format_1.percenthealth_round_type"] = "floor",
-    ["displayText_format_1.percenthealth_pad"] = false,
-    ["displayText_format_1.percenthealth_pad_mode"] = "left",
-    ["displayText_format_1.percenthealth_pad_max"] = 8,
-    internalVersion = 91,
-    tocversion = 16001,
-    information = { showNilIsFalse = true },
-    animation = BaseAnimation(),
     actions = { init = {}, start = {}, finish = {} },
     authorOptions = {},
     config = {},
-    subRegions = { { type = "subbackground" } },
+    subRegions = subRegions,
     triggers = {
-      [1] = {
+      [1] = { untrigger = {}, trigger = trig },
+      secretFallback = "none",
+      disjunctive = "any",
+      activeTriggerMode = 1,
+    },
+    conditions = {},
+    load = BuildChildLoad(cfg, combatMode),
+  }
+end
+
+-- 4. Glowing Center / Proc Ring (returns array of child auras placed directly at w.x, w.y)
+local function ExportRingWidget(cfg, w, parentId, prefix, usedUids, usedIds)
+  local valid = {}
+  for _, e in ipairs(w.entries or {}) do
+    if NS.Trim(e.spellInput or "") ~= "" then
+      table.insert(valid, e)
+    end
+  end
+  if #valid == 0 then return nil end
+
+  local out = {}
+  local matchKeys, displayNames = {}, {}
+  local minStacks = tonumber(w.minStacks) or 0
+  local useStacks = minStacks > 0
+  local combatMode = (w.combatOnly or not cfg.alwaysShowOOC) and "combat" or nil
+
+  for idx, entry in ipairs(valid) do
+    local raw = NS.Trim(entry.spellInput)
+    local num = tonumber(raw)
+    local resolvedName = select(1, NS.GetSpellInfoSafe(num or raw))
+    local displayName = resolvedName or (entry.spellName ~= "" and entry.spellName) or raw
+    local matchKey = resolvedName or tostring(num or raw)
+    table.insert(matchKeys, matchKey)
+    table.insert(displayNames, displayName)
+
+    local col = entry.color or { 0.05, 0.87, 1, 1 }
+    local ringId = UniqueChildId(prefix .. " - Ring " .. idx .. " (" .. displayName .. ")", usedIds)
+
+    local trig = {
+      type = "secretAura",
+      auraTracking = "native",
+      unit = "player",
+      use_unit = true,
+      debuffType = "HELPFUL",
+      auraReadableSettings = { debuffType = "HELPFUL" },
+      secretUseSpellIDs = false,
+      secretUseRankSpellIDs = true,
+      secretShowOn = "showOnActive",
+      auraRankSpellIDs = { matchKey },
+      auranames = { displayName },
+      auraspellids = {},
+      useName = true,
+      useExactSpellId = false,
+      showOn = "showOnActive",
+      use_showOn = true,
+      names = {},
+      spellIds = {},
+      event = "Conditions",
+      subeventPrefix = "SPELL",
+      subeventSuffix = "_CAST_SUCCESS",
+      unevent = "auto",
+    }
+    if useStacks then
+      trig.secretUseStacks = true
+      trig.secretStacksOperator = ">="
+      trig.secretStacks = tostring(minStacks)
+    end
+
+    table.insert(out, {
+      id = ringId,
+      uid = NewUID(usedUids),
+      parent = parentId,
+      regionType = "progresstexture",
+      width = w.width or 126,
+      height = w.height or 126,
+      xOffset = w.x or 0,
+      yOffset = w.y or 0,
+      anchorPoint = "CENTER",
+      selfPoint = "CENTER",
+      anchorFrameType = "SCREEN",
+      anchorFrameParent = false,
+      frameStrata = 1,
+      alpha = 1,
+      zoom = 0,
+      crop_x = 0.41,
+      crop_y = 0.41,
+      startAngle = 0,
+      endAngle = 360,
+      rotation = 0,
+      auraRotation = 0,
+      mirror = false,
+      inverse = false,
+      orientation = "ANTICLOCKWISE",
+      slantMode = "INSIDE",
+      compress = false,
+      smoothProgress = false,
+      sameTexture = true,
+      foregroundTexture = "166750",
+      backgroundTexture = "Interface\\Addons\\WeakAuras\\PowerAurasMedia\\Auras\\Aura3",
+      foregroundColor = { col[1], col[2], col[3], col[4] or 1 },
+      backgroundColor = { 1, 0.97, 1, 0 },
+      blendMode = "ADD",
+      textureWrapMode = "CLAMPTOBLACKADDITIVE",
+      desaturate = false,
+      desaturateForeground = false,
+      desaturateBackground = false,
+      user_x = 0,
+      user_y = 0,
+      adjustedMin = "0",
+      adjustedMax = "10",
+      useAdjustededMin = false,
+      useAdjustededMax = false,
+      progressSource = { -1, "" },
+      blizzardAuraDisplay = { actionSounds = true, sharedDisplay = true },
+      internalVersion = 91,
+      tocversion = 16001,
+      information = { ignoreOptionsEventErrors = true, forceEvents = true, showNilIsFalse = true },
+      animation = BaseAnimation(),
+      actions = { init = {}, start = {}, finish = {} },
+      authorOptions = {},
+      config = {},
+      conditions = {},
+      subRegions = { { type = "subbackground" } },
+      triggers = {
+        [1] = { untrigger = {}, trigger = trig },
+        disjunctive = "any",
+        activeTriggerMode = 1,
+      },
+      load = BuildChildLoad(cfg, combatMode),
+    })
+  end
+
+  if w.showCenterIcon ~= false then
+    local iconId = UniqueChildId(prefix .. " - Ring Icon", usedIds)
+    local iconSize = w.iconSize or math.max(36, math.floor((w.width or 126) * 0.43))
+    local showMode = (w.onlyWhenActive or useStacks) and "showOnActive" or "showAlways"
+
+    local iconTrig = {
+      type = "secretAura",
+      auraTracking = "native",
+      processedAuraType = "any",
+      unit = "player",
+      debuffType = "HELPFUL",
+      nativeFilters = { PLAYER = true },
+      auraReadableSettings = { debuffType = "HELPFUL" },
+      secretUseSpellIDs = false,
+      secretUseRankSpellIDs = true,
+      secretShowOn = showMode,
+      auraRankSpellIDs = matchKeys,
+      auranames = displayNames,
+      auraspellids = {},
+      ownOnly = true,
+      useExactSpellId = false,
+      matchesShowOn = "showOnActive",
+      useMatch_count = true,
+      match_count = "0",
+      match_countOperator = ">",
+      names = {},
+      spellIds = {},
+      event = "Health",
+      subeventPrefix = "SPELL",
+      subeventSuffix = "_CAST_START",
+    }
+    if useStacks then
+      iconTrig.secretUseStacks = true
+      iconTrig.secretStacksOperator = ">="
+      iconTrig.secretStacks = tostring(minStacks)
+    end
+
+    local iconConditions = {}
+    if showMode == "showAlways" then
+      table.insert(iconConditions, {
+        linked = false,
+        check = { trigger = 1, variable = "faAuraActive", value = 0 },
+        changes = { { property = "desaturate", value = true } },
+      })
+    end
+
+    table.insert(out, {
+      id = iconId,
+      uid = NewUID(usedUids),
+      parent = parentId,
+      regionType = "icon",
+      width = iconSize,
+      height = iconSize,
+      xOffset = w.x or 0,
+      yOffset = w.y or 0,
+      anchorPoint = "CENTER",
+      selfPoint = "CENTER",
+      anchorFrameType = "SCREEN",
+      frameStrata = 2,
+      alpha = 1,
+      zoom = 0,
+      icon = true,
+      iconSource = -1,
+      keepAspectRatio = false,
+      desaturate = false,
+      inverse = true,
+      cooldown = false,
+      cooldownSwipe = false,
+      cooldownEdge = false,
+      cooldownTextDisabled = true,
+      useCooldownModRate = true,
+      useTooltip = true,
+      color = { 1, 1, 1, 1 },
+      adjustedMin = "",
+      adjustedMax = "",
+      useAdjustededMin = false,
+      useAdjustededMax = false,
+      progressSource = { -1, "" },
+      blizzardAuraDisplay = { maxIcons = 1, actionSounds = true, sharedDisplay = true },
+      internalVersion = 91,
+      tocversion = 16001,
+      information = { showNilIsFalse = true, forceEvents = true },
+      animation = BaseAnimation(),
+      actions = { init = {}, start = { do_sound = false }, finish = {} },
+      authorOptions = {},
+      config = {},
+      subRegions = {
+        { type = "subbackground" },
+        MakeSubGlow("buttonOverlay", { 1, 0.85, 0.2, 1 }, false, w.procGlow and true or false),
+      },
+      triggers = {
+        [1] = { untrigger = {}, trigger = iconTrig },
+        disjunctive = "any",
+        activeTriggerMode = 1,
+      },
+      conditions = iconConditions,
+      load = BuildChildLoad(cfg, combatMode),
+    })
+  end
+
+  return out
+end
+
+-- 5. Resource / Health Bar (returns OOC + Combat pair)
+local function ExportBarWidget(cfg, w, parentId, prefix, usedUids, usedIds)
+  local isHealth = (w.resourceId == "hp")
+  local isAutoPower = (w.resourceId == "auto")
+  local resLabel = "Resource Bar"
+  for _, p in ipairs(Templates.BAR_RESOURCES) do
+    if p.id == w.resourceId then resLabel = p.name .. " Bar"; break end
+  end
+
+  local textStr = ""
+  if w.barTextMode == "none" then
+    textStr = ""
+  elseif isHealth then
+    if w.barTextMode == "value" then textStr = "%p"
+    elseif w.barTextMode == "both" then textStr = "%p \226\128\162 %1.percenthealth%%"
+    else textStr = "%1.percenthealth%%" end
+  else
+    if w.barTextMode == "value" then textStr = "%1.power"
+    elseif w.barTextMode == "both" then textStr = "%1.power \226\128\162 %1.percentpower%%"
+    else textStr = "%1.percentpower%%" end
+  end
+
+  local function BuildVariant(isCombat)
+    local suffix = isCombat and " (Combat)" or " (Out of Combat)"
+    local id = UniqueChildId(prefix .. " - " .. resLabel .. suffix, usedIds)
+    local col = w.barColor or { 0, 0.75, 1, 1 }
+
+    local load = BuildChildLoad(cfg, isCombat and "combat" or "ooc")
+    load.use_alive = true
+    load.use_petbattle = false
+
+    local showOOC = (w.alwaysShowOOC ~= false) and cfg.alwaysShowOOC
+    local alphaVal = (isCombat or showOOC) and 1 or 0
+    local conditions = {}
+    if not isCombat and not showOOC then
+      table.insert(conditions, {
+        check = {
+          trigger = 1,
+          variable = isHealth and "percenthealth" or "percentpower",
+          op = "<",
+          value = "100",
+        },
+        changes = { { property = "alpha", value = 1 } },
+      })
+    end
+
+    local subRegions = {
+      { type = "subbackground" },
+      { type = "subforeground" },
+    }
+    local textSubIdx = nil
+    if textStr ~= "" then
+      table.insert(subRegions, {
+        type = "subtext",
+        text_visible = true,
+        text_text = textStr,
+        text_font = "Friz Quadrata TT",
+        text_fontSize = math.max(12, math.floor((w.height or 28) * 0.76)),
+        text_fontType = "OUTLINE",
+        text_color = { 1, 1, 1, 1 },
+        text_alpha = 1,
+        text_automaticWidth = "Auto",
+        text_fixedWidth = 64,
+        text_wordWrap = "WordWrap",
+        text_justify = "CENTER",
+        text_selfPoint = "LEFT",
+        rotateText = "NONE",
+        anchor_point = "INNER_LEFT",
+        anchorXOffset = 0,
+        anchorYOffset = 0,
+        text_anchorXOffset = 10,
+        text_shadowColor = { 0, 0, 0, 1 },
+        text_shadowXOffset = 1,
+        text_shadowYOffset = 1,
+        ["text_text_format_1.percentpower_format"] = "Number",
+        ["text_text_format_1.percentpower_decimal_precision"] = 0,
+        ["text_text_format_1.percentpower_round_type"] = "floor",
+        ["text_text_format_1.power_format"] = "Number",
+        ["text_text_format_1.power_decimal_precision"] = 0,
+        ["text_text_format_1.percenthealth_format"] = "Number",
+        ["text_text_format_1.percenthealth_decimal_precision"] = 0,
+        ["text_text_format_1.percenthealth_round_type"] = "floor",
+      })
+      textSubIdx = #subRegions
+    end
+    local barBorder = MakeSubBorder(w.borderStyle or "Blizzard Dialog", w.borderColor or { 0.51, 0.51, 0.51, 1 }, true, true)
+    if barBorder then table.insert(subRegions, barBorder) end
+
+    -- Dynamic form-switching colors & text format for Druids / multi-resource bars
+    if isAutoPower then
+      local autoPowerMap = {
+        { pt = 0, col = { 0.00, 0.75, 1.00, 1 }, txt = "%1.percentpower%%" }, -- Mana (Caster/Moonkin/Tree)
+        { pt = 1, col = { 0.85, 0.15, 0.15, 1 }, txt = "%1.power" },          -- Rage (Bear Form)
+        { pt = 2, col = { 1.00, 0.50, 0.20, 1 }, txt = "%1.power" },          -- Focus
+        { pt = 3, col = { 1.00, 0.85, 0.10, 1 }, txt = "%1.power" },          -- Energy (Cat Form)
+        { pt = 6, col = { 0.00, 0.82, 1.00, 1 }, txt = "%1.power" },          -- Runic Power
+      }
+      for _, entry in ipairs(autoPowerMap) do
+        local chgs = {
+          { property = "barColor", value = entry.col },
+        }
+        if w.barTextMode == "auto" and textSubIdx then
+          table.insert(chgs, { property = "sub." .. textSubIdx .. ".text_text", value = entry.txt })
+        end
+        table.insert(conditions, {
+          check = { trigger = 1, variable = "powertype", op = "==", value = entry.pt },
+          changes = chgs,
+        })
+      end
+    end
+
+    local trig
+    if isHealth then
+      trig = {
+        type = "unit",
+        event = "Health",
+        unit = "player",
+        use_unit = true,
+        debuffType = "HELPFUL",
+        use_health = false,
+        use_percenthealth = false,
+        use_absorbMode = true,
+        use_absorbHealMode = true,
+        names = {},
+        spellIds = {},
+        subeventPrefix = "SPELL",
+        subeventSuffix = "_CAST_START",
+      }
+    else
+      trig = {
+        type = "unit",
+        event = "Power",
+        unit = "player",
+        use_unit = true,
+        debuffType = "HELPFUL",
+        powertype = (not isAutoPower) and (tonumber(w.resourceId) or 0) or 0,
+        use_powertype = (not isAutoPower),
+        use_requirePowerType = false,
+        use_power = false,
+        use_percentpower = false,
+        use_absorbMode = true,
+        use_showCost = false,
+        power = { "100" },
+        power_operator = { "<" },
+        percentpower = { "100" },
+        percentpower_operator = { "<=" },
+        duration = "1",
+        unevent = "auto",
+        names = {},
+        spellIds = {},
+        subeventPrefix = "SPELL",
+        subeventSuffix = "_CAST_START",
+      }
+    end
+
+    local barTriggers = {
+      [1] = { untrigger = {}, trigger = trig },
+      disjunctive = "any",
+      activeTriggerMode = 1,
+    }
+    if w.hideInCasterForm then
+      barTriggers.disjunctive = "all"
+      barTriggers[2] = {
         untrigger = {},
         trigger = {
           type = "unit",
-          event = "Health",
+          event = "Stance/Form/Aura",
+          unit = "player",
+          use_inverse = true,
+          use_formID = true,
+          formID = { single = 0, multi = {} },
+        },
+      }
+    end
+
+    return {
+      id = id,
+      uid = NewUID(usedUids),
+      parent = parentId,
+      regionType = "aurabar",
+      width = w.width or 440,
+      height = w.height or 28,
+      xOffset = w.x or 0,
+      yOffset = w.y or 0,
+      anchorPoint = "CENTER",
+      selfPoint = "CENTER",
+      anchorFrameType = "SCREEN",
+      frameStrata = 3,
+      alpha = alphaVal,
+      orientation = "HORIZONTAL",
+      texture = "Blizzard",
+      textureSource = "LSM",
+      barColor = { col[1], col[2], col[3], col[4] or 1 },
+      barColor2 = { 1, 1, 0, 1 },
+      backgroundColor = { 0, 0, 0, 0.70 },
+      enableGradient = false,
+      gradientOrientation = "HORIZONTAL",
+      smoothProgress = true,
+      overlayclip = true,
+      icon = false,
+      icon_side = "RIGHT",
+      icon_color = { 1, 1, 1, 1 },
+      iconSource = -1,
+      auto = true,
+      desaturate = false,
+      inverse = false,
+      zoom = 0,
+      spark = false,
+      sparkTexture = "Interface\\CastingBar\\UI-CastingBar-Spark",
+      sparkColor = { 1, 1, 1, 1 },
+      sparkBlendMode = "ADD",
+      sparkHidden = "NEVER",
+      sparkRotation = 0,
+      sparkRotationMode = "AUTO",
+      sparkHeight = 30,
+      sparkWidth = 10,
+      sparkOffsetX = 0,
+      sparkOffsetY = 0,
+      adjustedMin = "",
+      adjustedMax = "",
+      useAdjustededMin = false,
+      useAdjustededMax = false,
+      progressSource = { -1, "" },
+      internalVersion = 91,
+      tocversion = 16001,
+      information = { ignoreOptionsEventErrors = true, forceEvents = true, showNilIsFalse = true },
+      animation = BaseAnimation(),
+      actions = { init = {}, start = {}, finish = {} },
+      authorOptions = {},
+      config = {},
+      subRegions = subRegions,
+      triggers = barTriggers,
+      conditions = conditions,
+      load = load,
+    }
+  end
+
+  return { BuildVariant(false), BuildVariant(true) }
+end
+
+-- 5b. Combo Points (returns 5 pip textures)
+local function ExportComboWidget(cfg, w, parentId, prefix, usedUids, usedIds)
+  local spacing = tonumber(w.spacing) or 8
+  local totalW = w.width or 152
+  local pipW = math.max(6, (totalW - 4 * spacing) / 5)
+  local pipH = math.max(6, w.height or 24)
+  local shapeTex = Templates.COMBO_SHAPES[1].texture
+  for _, sh in ipairs(Templates.COMBO_SHAPES) do
+    if sh.id == w.pipShape then
+      shapeTex = sh.texture
+      break
+    end
+  end
+
+  local emptyCol = w.emptyColor or { 0.16, 0.16, 0.20, 0.80 }
+  local activeCol = w.activeColor or { 1.00, 0.80, 0.12, 1 }
+  local finisherCol = w.finisherColor or { 0.95, 0.22, 0.18, 1 }
+  local useFinisher = (w.useFinisherColor ~= false)
+  local catOnly = (w.catOnly ~= false)
+
+  local out = {}
+  for pipIdx = 1, 5 do
+    local id = UniqueChildId(prefix .. " - Combo Point " .. pipIdx, usedIds)
+    local xOff = (w.x or 0) + (pipIdx - 3) * (pipW + spacing)
+    local yOff = w.y or 0
+
+    local load = BuildChildLoad(cfg, w.combatOnly and "combat" or nil)
+    load.use_alive = true
+    load.use_petbattle = false
+
+    local conditions = {}
+    if w.hideWhenZero then
+      table.insert(conditions, {
+        check = { trigger = 1, variable = "power", op = "==", value = "0" },
+        changes = { { property = "alpha", value = 0 } },
+      })
+    end
+    table.insert(conditions, {
+      check = { trigger = 1, variable = "power", op = ">=", value = tostring(pipIdx) },
+      changes = { { property = "color", value = { activeCol[1], activeCol[2], activeCol[3], activeCol[4] or 1 } } },
+    })
+    if useFinisher then
+      table.insert(conditions, {
+        check = { trigger = 1, variable = "power", op = "==", value = "5" },
+        changes = { { property = "color", value = { finisherCol[1], finisherCol[2], finisherCol[3], finisherCol[4] or 1 } } },
+      })
+    end
+
+    local triggers = {
+      {
+        untrigger = {},
+        trigger = {
+          type = "unit",
+          event = "Power",
           unit = "player",
           use_unit = true,
           debuffType = "HELPFUL",
-          use_health = false,
-          use_percenthealth = false,
-          use_absorbMode = true,
-          use_absorbHealMode = true,
+          powertype = 4,
+          use_powertype = true,
+          use_requirePowerType = false,
+          use_power = false,
+          use_percentpower = false,
+          duration = "1",
+          unevent = "auto",
           names = {},
           spellIds = {},
           subeventPrefix = "SPELL",
           subeventSuffix = "_CAST_START",
         },
       },
-      activeTriggerMode = -10,
-    },
+    }
+    if catOnly then
+      triggers.disjunctive = "all"
+      table.insert(triggers, {
+        untrigger = {},
+        trigger = {
+          type = "unit",
+          event = "Power",
+          unit = "player",
+          use_unit = true,
+          debuffType = "HELPFUL",
+          powertype = 3,
+          use_powertype = true,
+          use_requirePowerType = true,
+          use_power = false,
+          use_percentpower = false,
+          duration = "1",
+          unevent = "auto",
+          names = {},
+          spellIds = {},
+          subeventPrefix = "SPELL",
+          subeventSuffix = "_CAST_START",
+        },
+      })
+    end
+
+    table.insert(out, {
+      id = id,
+      uid = NewUID(usedUids),
+      parent = parentId,
+      regionType = "texture",
+      width = pipW,
+      height = pipH,
+      xOffset = xOff,
+      yOffset = yOff,
+      anchorPoint = "CENTER",
+      selfPoint = "CENTER",
+      anchorFrameType = "SCREEN",
+      frameStrata = 4,
+      alpha = 1,
+      texture = shapeTex,
+      color = { emptyCol[1], emptyCol[2], emptyCol[3], emptyCol[4] or 0.80 },
+      desaturate = false,
+      blendMode = "BLEND",
+      textureWrapMode = "CLAMPTOBLACKADDITIVE",
+      rotation = 0,
+      mirror = false,
+      rotate = false,
+      internalVersion = 91,
+      tocversion = 16001,
+      information = { showNilIsFalse = true },
+      animation = BaseAnimation(),
+      actions = { init = {}, start = {}, finish = {} },
+      authorOptions = {},
+      config = {},
+      conditions = conditions,
+      subRegions = {},
+      triggers = triggers,
+      load = load,
+    })
+  end
+
+  return out
+end
+
+-- 6. Text Readout
+local function ExportTextWidget(cfg, w, parentId, prefix, usedUids, usedIds)
+  local mode = w.readoutMode or "hp_both"
+  local isPower = (mode == "power_pct" or mode == "power_val")
+  local unit = (mode == "target_pct") and "target" or "player"
+
+  local displayText, label
+  if mode == "hp_pct" then
+    displayText = "%1.percenthealth%%"
+    label = "Health %"
+  elseif mode == "power_pct" then
+    displayText = "%1.percentpower%%"
+    label = "Power %"
+  elseif mode == "power_val" then
+    displayText = "%1.power"
+    label = "Power"
+  elseif mode == "target_pct" then
+    displayText = "%1.percenthealth%%"
+    label = "Target Health %"
+  else
+    displayText = "%t \226\128\162 %1.percenthealth%"
+    label = "Health %"
+  end
+
+  local id = UniqueChildId(prefix .. " - " .. label, usedIds)
+  local trig
+  if isPower then
+    trig = {
+      type = "unit",
+      event = "Power",
+      unit = "player",
+      use_unit = true,
+      debuffType = "HELPFUL",
+      use_powertype = false,
+      use_power = false,
+      use_percentpower = false,
+      names = {},
+      spellIds = {},
+      subeventPrefix = "SPELL",
+      subeventSuffix = "_CAST_START",
+    }
+  else
+    trig = {
+      type = "unit",
+      event = "Health",
+      unit = unit,
+      use_unit = true,
+      debuffType = "HELPFUL",
+      use_health = false,
+      use_percenthealth = false,
+      use_absorbMode = true,
+      use_absorbHealMode = true,
+      names = {},
+      spellIds = {},
+      subeventPrefix = "SPELL",
+      subeventSuffix = "_CAST_START",
+    }
+  end
+
+  local conditions = {}
+  if not isPower and w.colorCodeHealth ~= false then
     conditions = {
       {
         check = { trigger = 1, variable = "percenthealth", op = ">", value = "70" },
@@ -952,288 +2245,154 @@ local function MakeHealthText(cfg, parentGroupId, prefix, usedUids)
         check = { trigger = 1, variable = "percenthealth", op = "<=", value = "34" },
         changes = { { property = "color", value = { 1, 0.03, 0, 1 } } },
       },
-    },
-    load = BuildChildLoad(cfg, combatMode, nil),
-  }
-end
-
-local function MakeResourceBar(cfg, parentGroupId, prefix, isCombatVariant, usedUids)
-  local col = cfg.barColor or { 0, 0.75, 1, 1 }
-  local labelSuffix = isCombatVariant and "Resource Bar (Combat)" or "Resource Bar (Out of Combat)"
-  local id = prefix .. " - " .. labelSuffix
-
-  local textStr = (cfg.barTextMode == "value") and "%1.power" or "%1.percentpower%%"
-
-  local load = BuildChildLoad(cfg, isCombatVariant and "combat" or "ooc", nil)
-  load.use_alive = true
-  load.use_petbattle = false
-
-  local alphaVal = (isCombatVariant or cfg.alwaysShowOOC) and 1 or 0
-  local conditions = {}
-  if not isCombatVariant and not cfg.alwaysShowOOC then
-    table.insert(conditions, {
-      check = { trigger = 1, variable = "percentpower", op = "<", value = "100" },
-      changes = { { property = "alpha", value = 1 } },
-    })
+    }
   end
+
+  local combatMode = (w.combatOnly or not cfg.alwaysShowOOC) and "combat" or nil
+  local col = w.color or { 1, 1, 1, 1 }
 
   return {
     id = id,
     uid = NewUID(usedUids),
-    parent = parentGroupId,
-    regionType = "aurabar",
-    width = 397,
-    height = 25,
-    xOffset = 45.20,
-    yOffset = -196.95,
+    parent = parentId,
+    regionType = "text",
+    xOffset = w.x or 0,
+    yOffset = w.y or 0,
     anchorPoint = "CENTER",
-    selfPoint = "TOP",
+    selfPoint = "CENTER",
     anchorFrameType = "SCREEN",
-    frameStrata = 3,
-    alpha = alphaVal,
-    orientation = "HORIZONTAL",
-    texture = "Blizzard",
-    textureSource = "LSM",
-    barColor = { col[1], col[2], col[3], col[4] or 1 },
-    barColor2 = { 1, 1, 0, 1 },
-    backgroundColor = { 0, 0, 0, 0.70 },
-    enableGradient = false,
-    gradientOrientation = "HORIZONTAL",
-    smoothProgress = true,
-    overlayclip = true,
-    icon = false,
-    icon_side = "RIGHT",
-    icon_color = { 1, 1, 1, 1 },
-    iconSource = -1,
-    auto = true,
-    desaturate = false,
-    inverse = false,
-    zoom = 0,
-    spark = false,
-    sparkTexture = "Interface\\CastingBar\\UI-CastingBar-Spark",
-    sparkColor = { 1, 1, 1, 1 },
-    sparkBlendMode = "ADD",
-    sparkHidden = "NEVER",
-    sparkRotation = 0,
-    sparkRotationMode = "AUTO",
-    sparkHeight = 30,
-    sparkWidth = 10,
-    sparkOffsetX = 0,
-    sparkOffsetY = 0,
-    adjustedMin = "",
-    adjustedMax = "",
-    useAdjustededMin = false,
-    useAdjustededMax = false,
-    progressSource = { -1, "" },
+    frameStrata = 4,
+    alpha = 1,
+    font = "Friz Quadrata TT",
+    fontSize = w.fontSize or 20,
+    outline = "OUTLINE",
+    justify = "CENTER",
+    automaticWidth = "Auto",
+    fixedWidth = 200,
+    wordWrap = "WordWrap",
+    color = { col[1], col[2], col[3], col[4] or 1 },
+    shadowColor = { 0, 0, 0, 1 },
+    shadowXOffset = 1,
+    shadowYOffset = -1,
+    displayText = displayText,
+    customTextUpdate = "event",
+    ["displayText_format_1.health_format"] = "BigNumber",
+    ["displayText_format_1.health_big_number_format"] = "AbbreviateNumbers",
+    ["displayText_format_1.health_decimal_precision"] = 1,
+    ["displayText_format_1.percenthealth_format"] = "Number",
+    ["displayText_format_1.percenthealth_decimal_precision"] = 0,
+    ["displayText_format_1.percenthealth_round_type"] = "floor",
+    ["displayText_format_1.percentpower_format"] = "Number",
+    ["displayText_format_1.percentpower_decimal_precision"] = 0,
+    ["displayText_format_1.percentpower_round_type"] = "floor",
+    ["displayText_format_1.power_format"] = "Number",
+    ["displayText_format_1.power_decimal_precision"] = 0,
     internalVersion = 91,
     tocversion = 16001,
-    information = { ignoreOptionsEventErrors = true, forceEvents = true, showNilIsFalse = true },
+    information = { showNilIsFalse = true },
     animation = BaseAnimation(),
     actions = { init = {}, start = {}, finish = {} },
     authorOptions = {},
     config = {},
-    subRegions = {
-      { type = "subbackground" },
-      { type = "subforeground" },
-      {
-        type = "subtext",
-        text_visible = true,
-        text_text = textStr,
-        text_font = "Friz Quadrata TT",
-        text_fontSize = 22,
-        text_fontType = "OUTLINE",
-        text_color = { 1, 1, 1, 1 },
-        text_alpha = 1,
-        text_automaticWidth = "Auto",
-        text_fixedWidth = 64,
-        text_wordWrap = "WordWrap",
-        text_justify = "CENTER",
-        text_selfPoint = "LEFT",
-        rotateText = "NONE",
-        anchor_point = "INNER_LEFT",
-        anchorXOffset = 0,
-        anchorYOffset = 0,
-        text_anchorXOffset = 10,
-        text_shadowColor = { 0, 0, 0, 1 },
-        text_shadowXOffset = 1,
-        text_shadowYOffset = 1,
-        ["text_text_format_1.percentpower_format"] = "Number",
-        ["text_text_format_1.percentpower_decimal_precision"] = 0,
-        ["text_text_format_1.percentpower_round_type"] = "floor",
-        ["text_text_format_1.percentpower_pad"] = false,
-        ["text_text_format_1.percentpower_pad_mode"] = "left",
-        ["text_text_format_1.percentpower_pad_max"] = 8,
-        ["text_text_format_1.power_format"] = "Number",
-        ["text_text_format_1.power_decimal_precision"] = 0,
-      },
-      {
-        type = "subborder",
-        border_visible = true,
-        border_edge = "Blizzard Dialog",
-        border_size = 17,
-        border_offset = 5,
-        border_alpha = 1,
-        border_color = { 0.51, 0.51, 0.51, 1 },
-        anchor_area = "bar",
-      },
-    },
+    subRegions = { { type = "subbackground" } },
     triggers = {
-      [1] = {
-        untrigger = {},
-        trigger = {
-          type = "unit",
-          event = "Power",
-          unit = "player",
-          use_unit = true,
-          debuffType = "HELPFUL",
-          powertype = cfg.powerType or 0,
-          use_powertype = true,
-          use_requirePowerType = false,
-          use_power = false,
-          use_percentpower = false,
-          use_absorbMode = true,
-          use_showCost = false,
-          power = { "100" },
-          power_operator = { "<" },
-          percentpower = { "100" },
-          percentpower_operator = { "<=" },
-          duration = "1",
-          unevent = "auto",
-          names = {},
-          spellIds = {},
-          subeventPrefix = "SPELL",
-          subeventSuffix = "_CAST_START",
-        },
-      },
-      disjunctive = "any",
-      activeTriggerMode = 1,
+      [1] = { untrigger = {}, trigger = trig },
+      activeTriggerMode = -10,
     },
     conditions = conditions,
-    load = load,
+    load = BuildChildLoad(cfg, combatMode),
   }
 end
 
--- Build the complete ForeverAuras transmit table from user config
+-- Build the complete ForeverAuras transmit table from the movable widgets list
 function Templates.BuildTransmitTable(cfg)
+  cfg = Templates.MigrateV1Config(cfg)
   local hudName = NS.Trim(cfg.hudName or "")
   if hudName == "" then
     return nil, "Please enter a HUD Name before generating the import string."
   end
 
   local usedUids = {}
+  local usedIds = { [hudName] = true }
+
+  local buckets = {
+    ability = { title = "Core Abilities",    icon = 132325, children = {} },
+    alerts  = { title = "Alerts & Trackers", icon = 236248, children = {} },
+    rings   = { title = "Ring & Proc Auras", icon = 135922, children = {} },
+    bars    = { title = "Bars & Readouts",   icon = 1380369, children = {} },
+  }
+  local bucketOrder = { "ability", "alerts", "rings", "bars" }
+
+  for _, key in ipairs(bucketOrder) do
+    buckets[key].groupId = UniqueChildId(hudName .. " - " .. buckets[key].title, usedIds)
+  end
+
+  for _, w in ipairs(cfg.widgets or {}) do
+    if w.type == "ability" then
+      local list = ExportAbilityWidget(cfg, w, buckets.ability.groupId, hudName, usedUids, usedIds)
+      if list then
+        for _, a in ipairs(list) do table.insert(buckets.ability.children, a) end
+      end
+    elseif w.type == "item" then
+      local a = ExportItemWidget(cfg, w, buckets.ability.groupId, hudName, usedUids, usedIds)
+      if a then table.insert(buckets.ability.children, a) end
+    elseif w.type == "missing_buff" then
+      local a = ExportMissingBuffWidget(cfg, w, buckets.alerts.groupId, hudName, usedUids, usedIds)
+      if a then table.insert(buckets.alerts.children, a) end
+    elseif w.type == "active_aura" then
+      local a = ExportActiveAuraWidget(cfg, w, buckets.alerts.groupId, hudName, usedUids, usedIds)
+      if a then table.insert(buckets.alerts.children, a) end
+    elseif w.type == "ring" then
+      local list = ExportRingWidget(cfg, w, buckets.rings.groupId, hudName, usedUids, usedIds)
+      if list then
+        for _, a in ipairs(list) do table.insert(buckets.rings.children, a) end
+      end
+    elseif w.type == "bar" then
+      local list = ExportBarWidget(cfg, w, buckets.bars.groupId, hudName, usedUids, usedIds)
+      if list then
+        for _, a in ipairs(list) do table.insert(buckets.bars.children, a) end
+      end
+    elseif w.type == "combo" then
+      local list = ExportComboWidget(cfg, w, buckets.bars.groupId, hudName, usedUids, usedIds)
+      if list then
+        for _, a in ipairs(list) do table.insert(buckets.bars.children, a) end
+      end
+    elseif w.type == "text" then
+      local a = ExportTextWidget(cfg, w, buckets.bars.groupId, hudName, usedUids, usedIds)
+      if a then table.insert(buckets.bars.children, a) end
+    end
+  end
+
   local topChildren = {}
   local allChildren = {}
-
-  -- 1. Core Abilities Group (only included if at least one ability slot is configured)
-  local coreGroupId = hudName .. " - Core Abilities"
-  local coreChildIds = {}
-  local coreChildTables = {}
-  for _, slotDef in ipairs(Templates.ABILITY_SLOTS) do
-    local slotCfg = cfg.abilities and cfg.abilities[slotDef.key]
-    if slotCfg and NS.Trim(slotCfg.spellInput or "") ~= "" then
-      local aura = MakeAbilityIcon(cfg, slotDef, slotCfg, coreGroupId, hudName, usedUids)
-      if aura then
-        table.insert(coreChildIds, aura.id)
-        table.insert(coreChildTables, aura)
+  for _, key in ipairs(bucketOrder) do
+    local b = buckets[key]
+    if #b.children > 0 then
+      local cIds = {}
+      for _, ch in ipairs(b.children) do table.insert(cIds, ch.id) end
+      table.insert(topChildren, b.groupId)
+      -- Subgroup at (0, 0) scale 1 so widget (x, y) maps 1:1 to HUD pixels
+      table.insert(allChildren, MakeGroup(b.groupId, hudName, 0, 0, 1, b.icon, cIds, usedUids))
+      for _, ch in ipairs(b.children) do
+        table.insert(allChildren, ch)
       end
-    end
-  end
-  if #coreChildTables > 0 then
-    table.insert(topChildren, coreGroupId)
-    table.insert(allChildren, MakeGroup(coreGroupId, hudName, 32.73, 102.94, 1, 132325, coreChildIds, usedUids))
-    for _, aura in ipairs(coreChildTables) do
-      table.insert(allChildren, aura)
-    end
-  end
-
-  -- 2. Right-Side Missing Buff Alerts Group
-  local alertsGroupId = hudName .. " - Alerts & Trackers"
-  local alertChildIds = {}
-  local alertChildTables = {}
-  for _, slotDef in ipairs(Templates.ALERT_SLOTS) do
-    local alertCfg = cfg.alerts and cfg.alerts[slotDef.key]
-    if alertCfg and NS.Trim(alertCfg.buffsInput or "") ~= "" then
-      local aura = MakeMissingBuffAlert(cfg, slotDef, alertCfg, alertsGroupId, hudName, usedUids)
-      if aura then
-        table.insert(alertChildIds, aura.id)
-        table.insert(alertChildTables, aura)
-      end
-    end
-  end
-  if #alertChildTables > 0 then
-    table.insert(topChildren, alertsGroupId)
-    table.insert(allChildren, MakeGroup(alertsGroupId, hudName, 32.60, 52.84, 1, 236248, alertChildIds, usedUids))
-    for _, aura in ipairs(alertChildTables) do
-      table.insert(allChildren, aura)
-    end
-  end
-
-  -- 3. Center Buff / Stance / Seal Ring Group
-  local validRingEntries = {}
-  for _, entry in ipairs(cfg.ringEntries or {}) do
-    if NS.Trim(entry.spellInput or "") ~= "" then
-      table.insert(validRingEntries, entry)
-    end
-  end
-  if #validRingEntries > 0 then
-    local ringOuterId = hudName .. " - Center Ring Auras"
-    local ringInnerId = hudName .. " - Glowing Ring"
-    local ringChildIds = {}
-    local ringChildTables = {}
-
-    for idx, entry in ipairs(validRingEntries) do
-      local ringAura = MakeCenterRingAura(cfg, entry, idx, ringInnerId, hudName, usedUids)
-      if ringAura then
-        table.insert(ringChildIds, ringAura.id)
-        table.insert(ringChildTables, ringAura)
-      end
-    end
-    local centerIcon = MakeCenterRingIcon(cfg, validRingEntries, ringInnerId, hudName, usedUids)
-    if centerIcon then
-      table.insert(ringChildIds, centerIcon.id)
-      table.insert(ringChildTables, centerIcon)
-    end
-
-    table.insert(topChildren, ringOuterId)
-    table.insert(allChildren, MakeGroup(ringOuterId, hudName, -13.58, -71.62, 1, 135922, { ringInnerId }, usedUids))
-    table.insert(allChildren, MakeGroup(ringInnerId, ringOuterId, -260.61, 80.56, 1.05, 135917, ringChildIds, usedUids))
-    for _, aura in ipairs(ringChildTables) do
-      table.insert(allChildren, aura)
-    end
-  end
-
-  -- 4. Resource Bar & Health % Group
-  if cfg.showResourceBar or cfg.showHealthText then
-    local barGroupId = hudName .. " - Resource Bar Group"
-    local barChildIds = {}
-    local barChildTables = {}
-
-    if cfg.showHealthText then
-      local hp = MakeHealthText(cfg, barGroupId, hudName, usedUids)
-      table.insert(barChildIds, hp.id)
-      table.insert(barChildTables, hp)
-    end
-    if cfg.showResourceBar then
-      local barOOC = MakeResourceBar(cfg, barGroupId, hudName, false, usedUids)
-      local barCombat = MakeResourceBar(cfg, barGroupId, hudName, true, usedUids)
-      table.insert(barChildIds, barOOC.id)
-      table.insert(barChildTables, barOOC)
-      table.insert(barChildIds, barCombat.id)
-      table.insert(barChildTables, barCombat)
-    end
-
-    table.insert(topChildren, barGroupId)
-    table.insert(allChildren, MakeGroup(barGroupId, hudName, -57.62, 276.80, 1.1, 1380369, barChildIds, usedUids))
-    for _, aura in ipairs(barChildTables) do
-      table.insert(allChildren, aura)
     end
   end
 
   if #topChildren == 0 then
-    return nil, "Add at least one ability, buff alert, ring entry, or resource bar before exporting."
+    return nil, "Configure at least one spell, buff alert, ring, bar, or text readout on the form before exporting."
   end
 
-  local rootGroup = MakeGroup(hudName, nil, 9.73, -386.69, cfg.scale or 0.7, 135923, topChildren, usedUids)
+  local rootGroup = MakeGroup(
+    hudName,
+    nil,
+    tonumber(cfg.hudX) or 2,
+    tonumber(cfg.hudY) or -308,
+    tonumber(cfg.scale) or 0.70,
+    135923,
+    topChildren,
+    usedUids
+  )
   local versionString = (WeakAuras and WeakAuras.versionString) or "1.4.71"
 
   return {
