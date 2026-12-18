@@ -305,6 +305,107 @@ local function CreateColorSwatch(parent, onPick)
   return sw
 end
 
+local GLOW_PREVIEW_KEY = "fhbGlowPreview"
+
+local function StopGlowPreview(preview)
+  if not preview then return end
+  local LCG = LibStub and LibStub("LibCustomGlow-1.0", true)
+  if LCG then
+    if LCG.ButtonGlow_Stop then LCG.ButtonGlow_Stop(preview) end
+    if LCG.PixelGlow_Stop then LCG.PixelGlow_Stop(preview, GLOW_PREVIEW_KEY) end
+    if LCG.AutoCastGlow_Stop then LCG.AutoCastGlow_Stop(preview, GLOW_PREVIEW_KEY) end
+    if LCG.ProcGlow_Stop then LCG.ProcGlow_Stop(preview, GLOW_PREVIEW_KEY) end
+  end
+  preview._lastGlowKey = nil
+end
+
+local function ApplyGlowPreview(preview, glowType, useColor, color)
+  if not preview then return end
+  local LCG = LibStub and LibStub("LibCustomGlow-1.0", true)
+  if not LCG then return end
+
+  local gType = glowType or "buttonOverlay"
+  local col = nil
+  if useColor and type(color) == "table" then
+    col = { color[1] or 1, color[2] or 1, color[3] or 1, color[4] or 1 }
+  end
+
+  local key = gType .. "|" .. (col and string.format("%.3f,%.3f,%.3f", col[1], col[2], col[3]) or "default")
+  if preview._lastGlowKey == key then
+    return
+  end
+
+  StopGlowPreview(preview)
+  preview._lastGlowKey = key
+
+  if gType == "Pixel" and LCG.PixelGlow_Start then
+    LCG.PixelGlow_Start(preview, col, 8, 0.25, 10, 2, 0, 0, false, GLOW_PREVIEW_KEY, 8)
+  elseif gType == "ACShine" and LCG.AutoCastGlow_Start then
+    LCG.AutoCastGlow_Start(preview, col, 8, 0.25, 1, 0, 0, GLOW_PREVIEW_KEY, 8)
+  elseif gType == "Proc" and LCG.ProcGlow_Start then
+    LCG.ProcGlow_Start(preview, {
+      color = col,
+      duration = 1,
+      xOffset = 0,
+      yOffset = 0,
+      key = GLOW_PREVIEW_KEY,
+      frameLevel = 8,
+      startAnim = true,
+    })
+  elseif LCG.ButtonGlow_Start then
+    LCG.ButtonGlow_Start(preview, col, 0.25, 8)
+  end
+end
+
+local function UpdateGlowPreview(preview, glowType, useColor, color, iconTexture)
+  if not preview then return end
+  preview._icon:SetTexture(iconTexture or 135813)
+  preview._pendingGlow = {
+    glowType = glowType or "buttonOverlay",
+    useColor = useColor and true or false,
+    color = color,
+  }
+  if preview:IsVisible() then
+    ApplyGlowPreview(preview, preview._pendingGlow.glowType, preview._pendingGlow.useColor, preview._pendingGlow.color)
+  end
+end
+
+local function CreateGlowPreview(parent)
+  local box = CreateFrame("Frame", nil, parent)
+  box:SetSize(32, 32)
+  StylePanel(box, 0.08, 0.10, 0.14, 1, 0.34, 0.40, 0.50, 1)
+
+  local icon = box:CreateTexture(nil, "ARTWORK")
+  icon:SetPoint("TOPLEFT", 2, -2)
+  icon:SetPoint("BOTTOMRIGHT", -2, 2)
+  icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  icon:SetTexture(135813)
+  box._icon = icon
+
+  box:EnableMouse(true)
+  box:SetScript("OnEnter", function(self)
+    if GameTooltip then
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText("Glow Preview", 1, 0.85, 0.2)
+      GameTooltip:AddLine("Live preview of the selected glow style and tint color.", 0.85, 0.9, 1, true)
+      GameTooltip:Show()
+    end
+  end)
+  box:SetScript("OnLeave", function()
+    if GameTooltip then GameTooltip:Hide() end
+  end)
+  box:SetScript("OnHide", function(self)
+    StopGlowPreview(self)
+  end)
+  box:SetScript("OnShow", function(self)
+    if self._pendingGlow then
+      ApplyGlowPreview(self, self._pendingGlow.glowType, self._pendingGlow.useColor, self._pendingGlow.color)
+    end
+  end)
+
+  return box
+end
+
 -- Resolve dragged spell or bag/equipped item from cursor across Classic & Modern APIs
 local function ResolveCursorDrop()
   local kind, a, b, c = GetCursorInfo()
@@ -1144,26 +1245,66 @@ local function RenderWidgetOnForm(btn, canvas, w, isSelected, showHandles)
   btn:SetFrameLevel(canvas:GetFrameLevel() + 4)
 
   if w.type == "ability" then
+    local cfg = GetConfig()
+    local activeSpec = NS.Templates.GetEffectivePreviewSpec(cfg)
     local vCount = NS.Templates.CountAbilityVariants(w)
-    local previewIdx = isSelected and activeAbilityVariant or 1
-    local vData = NS.Templates.GetAbilityVariant(w, previewIdx)
-    if NS.Trim(vData.spellInput or "") == "" then
-      for idx = 1, 3 do
-        local cand = NS.Templates.GetAbilityVariant(w, idx)
-        if NS.Trim(cand.spellInput or "") ~= "" then
-          vData = cand
-          break
+    local vData = nil
+    local matchesPreview = true
+
+    if isSelected then
+      vData = NS.Templates.GetAbilityVariant(w, activeAbilityVariant)
+      if NS.Trim(vData.spellInput or "") == "" then
+        for idx = 1, 4 do
+          local cand = NS.Templates.GetAbilityVariant(w, idx)
+          if NS.Trim(cand.spellInput or "") ~= "" then
+            vData = cand
+            break
+          end
         end
       end
+    else
+      -- Prefer exact spec match first, then shared ("any") variant
+      local exactMatch, sharedMatch, firstFilled = nil, nil, nil
+      for idx = 1, 4 do
+        local cand = NS.Templates.GetAbilityVariant(w, idx)
+        if NS.Trim(cand.spellInput or "") ~= "" then
+          if not firstFilled then firstFilled = cand end
+          local cSpec = cand.specId or "any"
+          if activeSpec and activeSpec ~= "any" then
+            if cSpec == activeSpec and not exactMatch then
+              exactMatch = cand
+            elseif cSpec == "any" and not sharedMatch then
+              sharedMatch = cand
+            end
+          else
+            if cSpec == "any" and not sharedMatch then
+              sharedMatch = cand
+            end
+          end
+        end
+      end
+      vData = exactMatch or sharedMatch or firstFilled or NS.Templates.GetAbilityVariant(w, 1)
+      if activeSpec and activeSpec ~= "any" and NS.Trim(vData.spellInput or "") ~= "" then
+        matchesPreview = NS.Templates.MatchesSpec(vData.specId or "any", activeSpec)
+      end
     end
+
     local raw = NS.Trim(vData.spellInput or "")
     if raw ~= "" then
       local name, icon = NS.GetSpellInfoSafe(tonumber(raw) or raw)
+      if not icon and vData.spellId then
+        local fn, fic = NS.GetSpellInfoSafe(tonumber(vData.spellId))
+        name = name or fn
+        icon = fic
+      end
       btn._icon:SetTexture(icon or 134400)
       btn._subText:SetText(tostring((name or raw):sub(1, 6)))
       if vCount > 1 then
         btn._badgeText:SetText("|cffffdd44" .. vCount .. "x|r")
+      elseif vData.specId and vData.specId ~= "any" then
+        btn._badgeText:SetText("|cff7bdff2" .. NS.Templates.GetSpecLabel(vData.specId, true) .. "|r")
       end
+      btn:SetAlpha(matchesPreview and 1.0 or 0.35)
       if w.readyGlow then
         SetBorderColor(btn, 1.0, 0.82, 0.20, 1)
       elseif w.rangeCheck then
@@ -1173,6 +1314,7 @@ local function RenderWidgetOnForm(btn, canvas, w, isSelected, showHandles)
         SetBorderColor(btn, 0.52, 0.62, 0.78, 1)
       end
     else
+      btn:SetAlpha(1.0)
       btn._centerText:SetText("+")
       SetBorderColor(btn, 0.28, 0.34, 0.44, 1)
     end
@@ -1200,10 +1342,22 @@ local function RenderWidgetOnForm(btn, canvas, w, isSelected, showHandles)
 
   elseif w.type == "missing_buff" then
     local buffs = NS.SplitCSV(w.buffsInput or "")
-    if #buffs > 0 then
-      local _, icon = NS.GetSpellInfoSafe(tonumber(buffs[1]) or buffs[1])
+    local isWE = (w.triggerMode == "weapon_enchant")
+    local weTag = isWE and ((w.weaponSlot == "off") and "OH" or "MH") or nil
+    if #buffs > 0 or isWE then
+      local icon
+      if #buffs > 0 then
+        icon = select(2, NS.GetSpellInfoSafe(tonumber(buffs[1]) or buffs[1]))
+      end
+      if not icon and w.iconSpellId then
+        icon = select(2, NS.GetSpellInfoSafe(tonumber(w.iconSpellId)))
+      end
       btn._icon:SetTexture(icon or 134400)
-      btn._subText:SetText(#buffs > 1 and ("+" .. (#buffs - 1)) or "MISS")
+      if isWE then
+        btn._subText:SetText(weTag)
+      else
+        btn._subText:SetText(#buffs > 1 and ("+" .. (#buffs - 1)) or "MISS")
+      end
       SetBorderColor(btn, 1.0, 0.78, 0.18, 1)
     else
       btn._centerText:SetText("MISS")
@@ -1215,6 +1369,9 @@ local function RenderWidgetOnForm(btn, canvas, w, isSelected, showHandles)
     local tag = (w.unit == "target") and "DoT" or "BUFF"
     if #buffs > 0 then
       local _, icon = NS.GetSpellInfoSafe(tonumber(buffs[1]) or buffs[1])
+      if not icon and w.iconSpellId then
+        icon = select(2, NS.GetSpellInfoSafe(tonumber(w.iconSpellId)))
+      end
       btn._icon:SetTexture(icon or 134400)
       btn._subText:SetText(tag)
       SetBorderColor(btn, 0.30, 0.90, 0.55, 1)
@@ -1234,6 +1391,9 @@ local function RenderWidgetOnForm(btn, canvas, w, isSelected, showHandles)
         count = count + 1
         if not firstIcon then
           local _, ic = NS.GetSpellInfoSafe(tonumber(raw) or raw)
+          if not ic and e.spellId then
+            ic = select(2, NS.GetSpellInfoSafe(tonumber(e.spellId)))
+          end
           firstIcon = ic or 134400
           firstCol = e.color
         end
@@ -1337,6 +1497,23 @@ function UI.Refresh()
   SetEditTextSafe(mainFrame._hudNameEdit, cfg.hudName or "")
   local classLabel = LookupLabel(NS.Templates.CLASSES, "token", "label", cfg.classToken, "Any Class")
   mainFrame._classBtn._label:SetText("Class: " .. classLabel)
+  if mainFrame._specBtn then
+    local mode = cfg.previewSpec or "auto"
+    local specText
+    if mode == "auto" then
+      local detected = NS.Templates.GetEffectivePreviewSpec(cfg)
+      if detected and detected ~= "any" then
+        specText = "Spec: Auto (" .. NS.Templates.GetSpecLabel(detected, false) .. ")"
+      else
+        specText = "Spec: Auto (All)"
+      end
+    elseif mode == "any" then
+      specText = "Spec: All Specs"
+    else
+      specText = "Spec: " .. NS.Templates.GetSpecLabel(mode, false)
+    end
+    mainFrame._specBtn._label:SetText(specText)
+  end
   mainFrame._cbSnap:SetChecked(cfg.snapToGrid ~= false)
   mainFrame._gridBtn._label:SetText("Grid: " .. tostring(cfg.gridSize or 6) .. "px")
   if mainFrame._undoBtn then
@@ -1475,7 +1652,7 @@ function UI._RefreshProperties(cfg, w)
     local vData = NS.Templates.GetAbilityVariant(w, activeAbilityVariant)
 
     p._suppress = true
-    for idx = 1, 3 do
+    for idx = 1, 4 do
       local vb = p._variantBtns[idx]
       local vd = NS.Templates.GetAbilityVariant(w, idx)
       local hasSpell = NS.Trim(vd.spellInput or "") ~= ""
@@ -1492,6 +1669,10 @@ function UI._RefreshProperties(cfg, w)
     SetEditTextSafe(p._spellEdit, vData.spellInput or "")
     local formLbl = LookupLabel(NS.Templates.FORM_FILTERS, "id", "label", vData.formId or "any", "Any Form / Stance")
     p._formBtn._label:SetText("Form: " .. formLbl)
+    if p._specBtn then
+      local specLbl = NS.Templates.GetSpecLabel(vData.specId or "any", false)
+      p._specBtn._label:SetText("Spec: " .. specLbl)
+    end
 
     p._cbDim:SetChecked(w.dimOnCooldown ~= false)
     p._cbHideUsable:SetChecked(w.hideUntilUsable and true or false)
@@ -1515,9 +1696,17 @@ function UI._RefreshProperties(cfg, w)
     p._suppress = false
 
     local raw = NS.Trim(vData.spellInput or "")
+    local glowPreviewIcon = 135813
     if raw ~= "" then
       local name, icon, sid = NS.GetSpellInfoSafe(tonumber(raw) or raw)
+      if not icon and vData.spellId then
+        local fn, fic, fsid = NS.GetSpellInfoSafe(tonumber(vData.spellId))
+        name = name or fn
+        icon = fic
+        sid = sid or fsid or vData.spellId
+      end
       p._previewIcon:SetTexture(icon or 134400)
+      glowPreviewIcon = icon or 135813
       if name then
         p._previewText:SetText(string.format("Skill %d: |cff66ff88%s|r (ID %s)  •  Click [2]/[3] to add another form's skill on this same icon!", activeAbilityVariant, name, tostring(sid or "?")))
       else
@@ -1527,6 +1716,7 @@ function UI._RefreshProperties(cfg, w)
       p._previewIcon:SetTexture(134400)
       p._previewText:SetText(string.format("|cff888888Skill %d is blank — type or drop a spell here, and pick a Form if this slot swaps per form.|r", activeAbilityVariant))
     end
+    UpdateGlowPreview(p._glowPreview, w.readyGlowType, w.useReadyGlowColor, w.readyGlowColor, glowPreviewIcon)
 
   elseif w.type == "item" then
     local p = f._panelItem
@@ -1552,9 +1742,11 @@ function UI._RefreshProperties(cfg, w)
     p._cbHideReady:SetChecked(w.hideUntilReady and true or false)
     p._suppress = false
 
+    local glowPreviewIcon = 135813
     if isSlot then
       local eqName, eqIcon, eqId = NS.GetEquippedSlotPreview(w.slotMode)
       p._previewIcon:SetTexture(eqIcon or 136528)
+      glowPreviewIcon = eqIcon or 136528
       if eqName then
         p._previewText:SetText(string.format("|cff66ff88Equipped:|r %s (ID %s) — auto-updates if you swap gear!", eqName, tostring(eqId or "?")))
       else
@@ -1565,6 +1757,7 @@ function UI._RefreshProperties(cfg, w)
       if raw ~= "" or w.itemId then
         local name, icon, iid = NS.GetItemInfoSafe(w.itemId or tonumber(raw) or raw)
         p._previewIcon:SetTexture(icon or 134400)
+        glowPreviewIcon = icon or 135813
         if iid then
           p._previewText:SetText(string.format("|cff66ff88Resolved:|r %s (ItemID %s)", tostring(name or w.itemName or raw), tostring(iid)))
         else
@@ -1575,6 +1768,7 @@ function UI._RefreshProperties(cfg, w)
         p._previewText:SetText("|cff888888Blank (omitted on export) — type ItemID / Item Name, or drag an item from your Bags.|r")
       end
     end
+    UpdateGlowPreview(p._glowPreview, w.readyGlowType, w.useReadyGlowColor, w.readyGlowColor, glowPreviewIcon)
 
   elseif w.type == "missing_buff" then
     local p = f._panelMissing
@@ -1591,7 +1785,25 @@ function UI._RefreshProperties(cfg, w)
     p._cbCombat:SetChecked(w.combatOnly and true or false)
     p._cbClickCast:SetChecked(w.clickToCast and true or false)
     p._cbRemember:SetChecked(w.rememberLastCast ~= false)
+    local isWE = (w.triggerMode == "weapon_enchant")
+    p._modeBtn._label:SetText("Mode: " .. LookupLabel(NS.Templates.MISSING_BUFF_MODES, "id", "label", w.triggerMode or "aura", "Player Buff"))
+    p._slotBtn._label:SetText((w.weaponSlot == "off") and "Off Hand" or "Main Hand")
+    local kindShort = (w.enchantKind == "imbue" and "Imbue")
+      or (w.enchantKind == "temporary" and "Oil/Stone/Poison")
+      or "Any"
+    p._kindBtn._label:SetText("Kind: " .. kindShort)
+    p._slotBtn:SetShown(isWE)
+    p._kindBtn:SetShown(isWE)
+    p._buffLbl:SetText(isWE and "Enchant:" or "Buff(s):")
     p._suppress = false
+
+    local msBuffs = NS.SplitCSV(w.buffsInput or "")
+    local msIcon = 135813
+    if #msBuffs > 0 then
+      local _, ic = NS.GetSpellInfoSafe(tonumber(msBuffs[1]) or msBuffs[1])
+      if ic then msIcon = ic end
+    end
+    UpdateGlowPreview(p._glowPreview, w.glowType, w.useGlowColor, w.glowColor, msIcon)
 
   elseif w.type == "active_aura" then
     local p = f._panelActive
@@ -1610,6 +1822,14 @@ function UI._RefreshProperties(cfg, w)
     p._cbCombat:SetChecked(w.combatOnly and true or false)
     p._suppress = false
 
+    local acBuffs = NS.SplitCSV(w.buffsInput or "")
+    local acIcon = 135813
+    if #acBuffs > 0 then
+      local _, ic = NS.GetSpellInfoSafe(tonumber(acBuffs[1]) or acBuffs[1])
+      if ic then acIcon = ic end
+    end
+    UpdateGlowPreview(p._glowPreview, w.glowType, false, nil, acIcon)
+
   elseif w.type == "ring" then
     local p = f._panelRing
     p._suppress = true
@@ -1626,6 +1846,11 @@ function UI._RefreshProperties(cfg, w)
       if e then
         local raw = NS.Trim(e.spellInput or "")
         local name, icon = NS.GetSpellInfoSafe(tonumber(raw) or raw)
+        if not icon and e.spellId then
+          local fn, fic = NS.GetSpellInfoSafe(tonumber(e.spellId))
+          name = name or fn
+          icon = fic
+        end
         row._icon:SetTexture(icon or 134400)
         row._name:SetText(tostring(name or raw or ""))
         row._swatch:SetSwatchColor(e.color or { 0.05, 0.87, 1, 1 })
@@ -1708,22 +1933,31 @@ function UI.CreateMainFrame()
   nameLbl:SetPoint("TOPLEFT", 14, -43)
   nameLbl:SetText("HUD Name:")
 
-  local hudNameEdit = CreateEditBox(f, 185, 22, "e.g. Mage HUD, Warrior HUD...")
+  local hudNameEdit = CreateEditBox(f, 140, 22, "e.g. Mage HUD...")
   hudNameEdit:SetPoint("LEFT", nameLbl, "RIGHT", 6, 0)
   hudNameEdit._onChanged = function(self)
     GetConfig().hudName = self:GetText() or ""
   end
   f._hudNameEdit = hudNameEdit
 
-  local classBtn = CreateStyledButton(f, 124, 22, "Class: Any", 0.15, 0.20, 0.28)
-  classBtn:SetPoint("LEFT", hudNameEdit, "RIGHT", 8, 0)
+  local classBtn = CreateStyledButton(f, 108, 22, "Class: Any", 0.15, 0.20, 0.28)
+  classBtn:SetPoint("LEFT", hudNameEdit, "RIGHT", 6, 0)
   classBtn:SetScript("OnClick", function(self)
     local items = {}
     for _, c in ipairs(NS.Templates.CLASSES) do
       table.insert(items, {
         label = c.label,
         onSelect = function()
-          GetConfig().classToken = c.token
+          local cfg = GetConfig()
+          cfg.classToken = c.token
+          -- Reset previewSpec to Auto if previous spec belonged to another class
+          if cfg.previewSpec and cfg.previewSpec ~= "auto" and cfg.previewSpec ~= "any" then
+            local valid = false
+            for _, s in ipairs(NS.Templates.SPEC_FILTERS_BY_CLASS[c.token] or {}) do
+              if s.id == cfg.previewSpec then valid = true; break end
+            end
+            if not valid then cfg.previewSpec = "auto" end
+          end
           UI.Refresh()
         end,
       })
@@ -1732,15 +1966,55 @@ function UI.CreateMainFrame()
   end)
   f._classBtn = classBtn
 
-  local cbSnap = CreateCheckBox(f, "Snap to Grid", 82, function(v)
+  local specBtn = CreateStyledButton(f, 142, 22, "Spec: Auto (All)", 0.14, 0.24, 0.34)
+  specBtn:SetPoint("LEFT", classBtn, "RIGHT", 6, 0)
+  specBtn._tooltipTitle = "Preview Specialization"
+  specBtn._tooltip = "Switch which spec's spells are previewed across the whole HUD canvas. Auto detects your current WoW specialization."
+  specBtn:SetScript("OnClick", function(self)
+    local cfg = GetConfig()
+    local detected = NS.GetPlayerSpecKey()
+    local autoLabel = detected and ("Auto (" .. NS.Templates.GetSpecLabel(detected, false) .. ")") or "Auto (Current)"
+    local items = {
+      {
+        label = autoLabel,
+        onSelect = function()
+          cfg.previewSpec = "auto"
+          UI.Refresh()
+        end,
+      },
+      {
+        label = "All Specs",
+        onSelect = function()
+          cfg.previewSpec = "any"
+          UI.Refresh()
+        end,
+      },
+    }
+    local classSpecs = NS.Templates.SPEC_FILTERS_BY_CLASS[cfg.classToken]
+    if classSpecs then
+      for _, s in ipairs(classSpecs) do
+        table.insert(items, {
+          label = s.label,
+          onSelect = function()
+            cfg.previewSpec = s.id
+            UI.Refresh()
+          end,
+        })
+      end
+    end
+    ShowMenu(self, items)
+  end)
+  f._specBtn = specBtn
+
+  local cbSnap = CreateCheckBox(f, "Snap to Grid", 78, function(v)
     GetConfig().snapToGrid = v
     UI.Refresh()
   end)
-  cbSnap:SetPoint("LEFT", classBtn, "RIGHT", 12, 0)
+  cbSnap:SetPoint("LEFT", specBtn, "RIGHT", 8, 0)
   f._cbSnap = cbSnap
 
-  local gridBtn = CreateStyledButton(f, 74, 22, "Grid: 6px", 0.15, 0.20, 0.28)
-  gridBtn:SetPoint("LEFT", cbSnap, "RIGHT", 88, 0)
+  local gridBtn = CreateStyledButton(f, 66, 22, "Grid: 6px", 0.15, 0.20, 0.28)
+  gridBtn:SetPoint("LEFT", cbSnap, "RIGHT", 82, 0)
   gridBtn:SetScript("OnClick", function()
     local cfg = GetConfig()
     local steps = { 2, 6, 10, 16 }
@@ -1766,22 +2040,49 @@ function UI.CreateMainFrame()
   local loadPresetBtn = CreateStyledButton(f, 88, 22, "Load Preset", 0.18, 0.24, 0.36)
   loadPresetBtn:SetPoint("LEFT", savePresetBtn, "RIGHT", 6, 0)
   loadPresetBtn:SetScript("OnClick", function(self)
-    local names = NS.ListPresets()
-    if #names == 0 then
-      UI.SetStatus("No saved presets yet. Enter a HUD Name and click Save Preset.", 1.0, 0.80, 0.30)
+    local builtins = NS.ListBuiltinPresets and NS.ListBuiltinPresets() or {}
+    local savedNames = NS.ListPresets()
+    if #builtins == 0 and #savedNames == 0 then
+      UI.SetStatus("No templates or saved presets yet. Enter a HUD Name and click Save Preset.", 1.0, 0.80, 0.30)
       return
     end
     local items = {}
-    for _, pname in ipairs(names) do
-      table.insert(items, {
-        label = pname,
-        onSelect = function()
-          NS.LoadPreset(pname)
-          selectedWidgetId = nil
-          UI.Refresh()
-          UI.SetStatus("Loaded preset: " .. pname, 0.45, 0.95, 0.60)
-        end,
-      })
+    if #builtins > 0 then
+      table.insert(items, { label = "|cff7bdff2— Built-in Templates —|r", onSelect = function() end })
+      for _, def in ipairs(builtins) do
+        table.insert(items, {
+          label = def.name,
+          onSelect = function()
+            PushUndo(GetConfig())
+            local ok, res = NS.LoadBuiltinPreset(def.id)
+            if ok then
+              selectedWidgetId = nil
+              wipe(selectedWidgetIds)
+              UI.Refresh()
+              local src = (res and res.sourceUrl) and ("  •  Inspired by " .. res.sourceUrl) or ""
+              UI.SetStatus("Loaded template: " .. def.name .. src, 0.45, 0.95, 0.60)
+            else
+              UI.SetStatus(tostring(res), 1.0, 0.4, 0.35)
+            end
+          end,
+        })
+      end
+    end
+    if #savedNames > 0 then
+      table.insert(items, { label = "|cffffdd44— My Saved Presets —|r", onSelect = function() end })
+      for _, pname in ipairs(savedNames) do
+        table.insert(items, {
+          label = pname,
+          onSelect = function()
+            PushUndo(GetConfig())
+            NS.LoadPreset(pname)
+            selectedWidgetId = nil
+            wipe(selectedWidgetIds)
+            UI.Refresh()
+            UI.SetStatus("Loaded preset: " .. pname, 0.45, 0.95, 0.60)
+          end,
+        })
+      end
     end
     ShowMenu(self, items)
   end)
@@ -2300,15 +2601,15 @@ function UI.CreateMainFrame()
   slotLbl:SetText("Skill:")
 
   pAb._variantBtns = {}
-  for idx = 1, 3 do
-    local vb = CreateStyledButton(pAb, 24, 20, tostring(idx), 0.15, 0.20, 0.28)
+  for idx = 1, 4 do
+    local vb = CreateStyledButton(pAb, 21, 20, tostring(idx), 0.15, 0.20, 0.28)
     if idx == 1 then
       vb:SetPoint("LEFT", slotLbl, "RIGHT", 6, 0)
     else
-      vb:SetPoint("LEFT", pAb._variantBtns[idx - 1], "RIGHT", 3, 0)
+      vb:SetPoint("LEFT", pAb._variantBtns[idx - 1], "RIGHT", 2, 0)
     end
     vb._tooltipTitle = "Skill Variant " .. idx .. " (Same Icon Slot)"
-    vb._tooltip = "Hold up to 3 Form/Stance skills in this one icon slot (e.g. [1] Feral Charge Bear in Bear Form, [2] Feral Charge Cat in Cat Form)."
+    vb._tooltip = "Hold up to 4 Spec/Form skills in this one icon slot (e.g. Balance, Cat DPS, Bear Tank, Restoration)."
     vb:SetScript("OnClick", function()
       activeAbilityVariant = idx
       UI.Refresh()
@@ -2316,8 +2617,8 @@ function UI.CreateMainFrame()
     pAb._variantBtns[idx] = vb
   end
 
-  local abSpellEdit = CreateEditBox(pAb, 164, 20, "Spell Name or ID...")
-  abSpellEdit:SetPoint("LEFT", pAb._variantBtns[3], "RIGHT", 8, 0)
+  local abSpellEdit = CreateEditBox(pAb, 120, 20, "Spell Name or ID...")
+  abSpellEdit:SetPoint("LEFT", pAb._variantBtns[4], "RIGHT", 6, 0)
   abSpellEdit._onChanged = function(self)
     if pAb._suppress then return end
     local w = FindWidget(GetConfig(), selectedWidgetId)
@@ -2334,8 +2635,31 @@ function UI.CreateMainFrame()
   end
   pAb._spellEdit = abSpellEdit
 
-  local abFormBtn = CreateStyledButton(pAb, 164, 20, "Form: Any Form / Stance", 0.16, 0.22, 0.32)
-  abFormBtn:SetPoint("LEFT", abSpellEdit, "RIGHT", 6, 0)
+  local abSpecBtn = CreateStyledButton(pAb, 108, 20, "Spec: All Specs", 0.14, 0.24, 0.34)
+  abSpecBtn:SetPoint("LEFT", abSpellEdit, "RIGHT", 5, 0)
+  abSpecBtn._tooltipTitle = "Specialization Filter"
+  abSpecBtn._tooltip = "Restrict this skill variant to a specific spec (e.g. Arcane, Fire, or Frost). Uses ForeverAuras native specialization load conditions."
+  abSpecBtn:SetScript("OnClick", function(self)
+    local cfg = GetConfig()
+    local items = {}
+    for _, sf in ipairs(NS.Templates.GetSpecChoices(cfg.classToken)) do
+      table.insert(items, {
+        label = sf.label,
+        onSelect = function()
+          local w = FindWidget(GetConfig(), selectedWidgetId)
+          if w then
+            NS.Templates.SetAbilityVariant(w, activeAbilityVariant, { specId = sf.id })
+            UI.Refresh()
+          end
+        end,
+      })
+    end
+    ShowMenu(self, items)
+  end)
+  pAb._specBtn = abSpecBtn
+
+  local abFormBtn = CreateStyledButton(pAb, 126, 20, "Form: Any Form / Stance", 0.16, 0.22, 0.32)
+  abFormBtn:SetPoint("LEFT", abSpecBtn, "RIGHT", 5, 0)
   abFormBtn:SetScript("OnClick", function(self)
     local items = {}
     for _, ff in ipairs(NS.Templates.FORM_FILTERS) do
@@ -2354,8 +2678,8 @@ function UI.CreateMainFrame()
   end)
   pAb._formBtn = abFormBtn
 
-  local abClearBtn = CreateStyledButton(pAb, 46, 20, "Clear", 0.40, 0.16, 0.18)
-  abClearBtn:SetPoint("LEFT", abFormBtn, "RIGHT", 5, 0)
+  local abClearBtn = CreateStyledButton(pAb, 44, 20, "Clear", 0.40, 0.16, 0.18)
+  abClearBtn:SetPoint("LEFT", abFormBtn, "RIGHT", 4, 0)
   abClearBtn:SetScript("OnClick", function()
     local w = FindWidget(GetConfig(), selectedWidgetId)
     if not w then return end
@@ -2365,6 +2689,7 @@ function UI.CreateMainFrame()
       spellId      = nil,
       clearSpellId = true,
       formId       = "any",
+      specId       = "any",
     })
     UI.Refresh()
   end)
@@ -2464,6 +2789,9 @@ function UI.CreateMainFrame()
     end
   end)
   pAb._glowSwatch:SetPoint("LEFT", pAb._cbGlowCol, "RIGHT", 42, 0)
+
+  pAb._glowPreview = CreateGlowPreview(pAb)
+  pAb._glowPreview:SetPoint("LEFT", pAb._glowSwatch, "RIGHT", 28, 0)
 
   -- Row 5: Optional Out-of-Range Indicator + Style (Glow or Solid Border) + Color
   pAb._cbRange = CreateCheckBox(pAb, "Out-of-Range Indicator:", 148, function(v)
@@ -2673,6 +3001,9 @@ function UI.CreateMainFrame()
   end)
   pIt._glowSwatch:SetPoint("LEFT", pIt._cbGlowCol, "RIGHT", 42, 0)
 
+  pIt._glowPreview = CreateGlowPreview(pIt)
+  pIt._glowPreview:SetPoint("LEFT", pIt._glowSwatch, "RIGHT", 28, 0)
+
   pIt._borderBtn = CreateStyledButton(pIt, 175, 20, "Border: None", 0.16, 0.22, 0.32)
   pIt._borderBtn:SetPoint("TOPLEFT", 12, -126)
   pIt._borderBtn:SetScript("OnClick", function(self)
@@ -2720,7 +3051,7 @@ function UI.CreateMainFrame()
   msLbl1:SetPoint("TOPLEFT", 12, -14)
   msLbl1:SetText("Label:")
 
-  pMs._labelEdit = CreateEditBox(pMs, 150, 22, "Auto (first buff)")
+  pMs._labelEdit = CreateEditBox(pMs, 125, 22, "Auto (first buff)")
   pMs._labelEdit:SetPoint("LEFT", msLbl1, "RIGHT", 6, 0)
   pMs._labelEdit._onChanged = function(self)
     if pMs._suppress then return end
@@ -2729,10 +3060,10 @@ function UI.CreateMainFrame()
   end
 
   local msWarnLbl = pMs:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  msWarnLbl:SetPoint("LEFT", pMs._labelEdit, "RIGHT", 14, 0)
-  msWarnLbl:SetText("Warn below (sec, 0=missing):")
+  msWarnLbl:SetPoint("LEFT", pMs._labelEdit, "RIGHT", 10, 0)
+  msWarnLbl:SetText("Warn (sec):")
 
-  pMs._warnEdit = CreateEditBox(pMs, 56, 22, "0")
+  pMs._warnEdit = CreateEditBox(pMs, 48, 22, "0")
   pMs._warnEdit:SetPoint("LEFT", msWarnLbl, "RIGHT", 6, 0)
   pMs._warnEdit._onChanged = function(self)
     if pMs._suppress then return end
@@ -2740,7 +3071,23 @@ function UI.CreateMainFrame()
     if w then w.warnSeconds = tonumber(self:GetText()) or 0 end
   end
 
-  local msClearBtn = CreateStyledButton(pMs, 74, 22, "Clear Buffs", 0.40, 0.16, 0.18)
+  pMs._modeBtn = CreateStyledButton(pMs, 158, 22, "Mode: Player Buff", 0.16, 0.22, 0.32)
+  pMs._modeBtn:SetPoint("LEFT", pMs._warnEdit, "RIGHT", 12, 0)
+  pMs._modeBtn:SetScript("OnClick", function(self)
+    local items = {}
+    for _, m in ipairs(NS.Templates.MISSING_BUFF_MODES) do
+      table.insert(items, {
+        label = m.label,
+        onSelect = function()
+          local w = FindWidget(GetConfig(), selectedWidgetId)
+          if w then w.triggerMode = m.id; UI.Refresh() end
+        end,
+      })
+    end
+    ShowMenu(self, items)
+  end)
+
+  local msClearBtn = CreateStyledButton(pMs, 64, 22, "Clear", 0.40, 0.16, 0.18)
   msClearBtn:SetPoint("TOPRIGHT", -12, -10)
   msClearBtn:SetScript("OnClick", function()
     local w = FindWidget(GetConfig(), selectedWidgetId)
@@ -2750,6 +3097,7 @@ function UI.CreateMainFrame()
   local msBuffLbl = pMs:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   msBuffLbl:SetPoint("TOPLEFT", 12, -48)
   msBuffLbl:SetText("Buff(s):")
+  pMs._buffLbl = msBuffLbl
 
   pMs._buffsEdit = CreateEditBox(pMs, 565, 22, "Comma-separated alternatives (e.g. Arcane Intellect, Arcane Brilliance)")
   pMs._buffsEdit:SetPoint("LEFT", msBuffLbl, "RIGHT", 6, 0)
@@ -2783,7 +3131,7 @@ function UI.CreateMainFrame()
 
   pMs._cbGlowCol = CreateCheckBox(pMs, "Tint:", 38, function(v)
     local w = FindWidget(GetConfig(), selectedWidgetId)
-    if w then w.useGlowColor = v end
+    if w then w.useGlowColor = v; UI.Refresh() end
   end)
   pMs._cbGlowCol:SetPoint("LEFT", pMs._glowTypeBtn, "RIGHT", 10, 0)
 
@@ -2793,7 +3141,10 @@ function UI.CreateMainFrame()
   end)
   pMs._glowSwatch:SetPoint("LEFT", pMs._cbGlowCol, "RIGHT", 42, 0)
 
-  pMs._borderBtn = CreateStyledButton(pMs, 175, 22, "Border: None", 0.16, 0.22, 0.32)
+  pMs._glowPreview = CreateGlowPreview(pMs)
+  pMs._glowPreview:SetPoint("LEFT", pMs._glowSwatch, "RIGHT", 28, 0)
+
+  pMs._borderBtn = CreateStyledButton(pMs, 150, 22, "Border: None", 0.16, 0.22, 0.32)
   pMs._borderBtn:SetPoint("TOPLEFT", 12, -118)
   pMs._borderBtn:SetScript("OnClick", function(self)
     local items = {}
@@ -2815,11 +3166,43 @@ function UI.CreateMainFrame()
   end)
   pMs._borderSwatch:SetPoint("LEFT", pMs._borderBtn, "RIGHT", 8, 0)
 
-  pMs._cbCombat = CreateCheckBox(pMs, "Show only in combat", 140, function(v)
+  pMs._cbCombat = CreateCheckBox(pMs, "Only in combat", 105, function(v)
     local w = FindWidget(GetConfig(), selectedWidgetId)
     if w then w.combatOnly = v end
   end)
-  pMs._cbCombat:SetPoint("LEFT", pMs._borderSwatch, "RIGHT", 18, 0)
+  pMs._cbCombat:SetPoint("LEFT", pMs._borderSwatch, "RIGHT", 14, 0)
+
+  pMs._slotBtn = CreateStyledButton(pMs, 94, 22, "Main Hand", 0.16, 0.22, 0.32)
+  pMs._slotBtn:SetPoint("LEFT", pMs._cbCombat, "RIGHT", 120, 0)
+  pMs._slotBtn:SetScript("OnClick", function(self)
+    local items = {}
+    for _, s in ipairs(NS.Templates.WEAPON_ENCHANT_SLOTS) do
+      table.insert(items, {
+        label = s.label,
+        onSelect = function()
+          local w = FindWidget(GetConfig(), selectedWidgetId)
+          if w then w.weaponSlot = s.id; UI.Refresh() end
+        end,
+      })
+    end
+    ShowMenu(self, items)
+  end)
+
+  pMs._kindBtn = CreateStyledButton(pMs, 148, 22, "Kind: Any", 0.16, 0.22, 0.32)
+  pMs._kindBtn:SetPoint("LEFT", pMs._slotBtn, "RIGHT", 6, 0)
+  pMs._kindBtn:SetScript("OnClick", function(self)
+    local items = {}
+    for _, k in ipairs(NS.Templates.WEAPON_ENCHANT_KINDS) do
+      table.insert(items, {
+        label = k.label,
+        onSelect = function()
+          local w = FindWidget(GetConfig(), selectedWidgetId)
+          if w then w.enchantKind = k.id; UI.Refresh() end
+        end,
+      })
+    end
+    ShowMenu(self, items)
+  end)
 
   pMs._cbClickCast = CreateCheckBox(pMs, "Click icon to cast buff (OOC)", 185, function(v)
     local w = FindWidget(GetConfig(), selectedWidgetId)
@@ -2957,6 +3340,9 @@ function UI.CreateMainFrame()
     if w then w.borderColor = { r, g, b, 1 }; UI.Refresh() end
   end)
   pAc._borderSwatch:SetPoint("LEFT", pAc._borderBtn, "RIGHT", 8, 0)
+
+  pAc._glowPreview = CreateGlowPreview(pAc)
+  pAc._glowPreview:SetPoint("LEFT", pAc._borderSwatch, "RIGHT", 28, 0)
 
   --------------------------------------------------------------------
   -- Detail 4: Glowing Center / Proc Ring Properties

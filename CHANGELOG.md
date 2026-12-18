@@ -1,5 +1,16 @@
 # Changelog
 
+## [v1.3.0] - 2026-12-18
+### Added
+- **Built-In Class Presets (All 9 Classes):** Added ready-to-export multi-spec presets for **Druid, Hunter, Mage, Paladin, Priest, Rogue, Shaman, Warlock, and Warrior** with class-tailored proc rings, abilities, and missing buff alerts.
+- **Spec-Aware Filtering & Auto Preview:** Exported multi-spec ability variants now use native ForeverAuras `forever_spec` load filters, and the builder canvas automatically refreshes when you switch specs or talents in Auto preview mode.
+- **Weapon Enchant Missing Buff Mode:** Missing Buff alerts now support tracking missing Main Hand / Off Hand weapon enchants (Imbue or Temporary Oil/Stone/Poison).
+- **Glow Preview:** Added live glow previews to the Missing Buff and Active Aura property panels.
+
+### Fixed
+- **Click-to-Cast Remembered Icon Sync:** Fixed multi-buff Missing Buff alerts (such as Paladin Blessings) keeping the default icon after casting another buff from the list by removing sandbox-blocked `pcall` inside custom aura code and syncing ForeverAuras's nested `secretAura` missing-buff icon textures.
+- **Paladin Preset Default Position:** Updated the Paladin preset's default HUD offset (`hudX = -13, hudY = -146, scale = 0.7`) to match in-game placement.
+
 ## [v1.2.1] - 2026-12-17
 ### Fixed
 - **Missing Buff Click-to-Cast Overlay:** Fixed `aura_env` nil error in `OnShow`/`OnHide` hooks by capturing `local env = aura_env`, parented the `SecureActionButtonTemplate` overlay to `UIParent` with deferred coordinate/scale syncing so clicks register reliably out of combat, and added hover highlight/tooltip feedback.

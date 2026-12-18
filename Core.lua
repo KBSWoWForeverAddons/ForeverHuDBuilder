@@ -220,12 +220,32 @@ end
 -- Event bootstrap
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("ADDON_LOADED")
+local specEvents = {
+  "PLAYER_TALENT_UPDATE",
+  "ACTIVE_TALENT_GROUP_CHANGED",
+  "ACTIVE_COMBAT_CONFIG_CHANGED",
+  "TRAIT_CONFIG_UPDATED",
+  "PLAYER_SPECIALIZATION_CHANGED",
+}
 loader:SetScript("OnEvent", function(self, event, addonName)
-  if addonName ~= ADDON_NAME then return end
-  EnsureDB()
-  SetupMinimapAndCompartment()
-  print("|cff4cc9f0ForeverHuDBuilder|r loaded. Click the minimap icon or type |cffffff00/fhud|r to open.")
-  self:UnregisterEvent("ADDON_LOADED")
+  if event == "ADDON_LOADED" then
+    if addonName ~= ADDON_NAME then return end
+    EnsureDB()
+    SetupMinimapAndCompartment()
+    for _, ev in ipairs(specEvents) do
+      pcall(self.RegisterEvent, self, ev)
+    end
+    print("|cff4cc9f0ForeverHuDBuilder|r loaded. Click the minimap icon or type |cffffff00/fhud|r to open.")
+    self:UnregisterEvent("ADDON_LOADED")
+    return
+  end
+  -- Refresh UI when player switches spec/talents in Auto preview mode
+  if ForeverHuDBuilderFrame and ForeverHuDBuilderFrame:IsShown() then
+    local cfg = NS.GetCurrentConfig()
+    if cfg and (cfg.previewSpec == nil or cfg.previewSpec == "auto") then
+      NS.UI.Refresh()
+    end
+  end
 end)
 
 -- Slash commands

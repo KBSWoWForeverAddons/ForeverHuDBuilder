@@ -2,13 +2,23 @@
 ## Title: ForeverHuDBuilder
 ## Notes: Visual HUD WeakAura template builder for ForeverAuras 1.4.71
 ## Author: ForeverHuDBuilder
-## Version: 1.2.1
+## Version: 1.3.0
 ## X-Curse-Project-ID: 1882654
 ## IconTexture: Interface\AddOns\ForeverHuDBuilder\Media\icon.tga
 ## Dependencies: ForeverAuras
 ## SavedVariables: ForeverHuDBuilderDB
 
 Templates.lua
+Presets\Registry.lua
+Presets\Mage.lua
+Presets\Paladin.lua
+Presets\Rogue.lua
+Presets\Warlock.lua
+Presets\Warrior.lua
+Presets\Druid.lua
+Presets\Shaman.lua
+Presets\Hunter.lua
+Presets\Priest.lua
 Export.lua
 UI.lua
 Core.lua

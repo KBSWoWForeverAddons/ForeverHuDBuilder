@@ -48,6 +48,240 @@ Templates.FORM_FILTERS = {
   { id = "wolf",     label = "Shaman: Ghost Wolf",       single = 16  },
 }
 
+-- ForeverAuras 1.4.71 native `forever_spec` keys (matching PlayerSpecialization.lua)
+Templates.SPEC_FILTERS_BY_CLASS = {
+  WARRIOR = {
+    { id = "WARRIOR_ARMS",        label = "Arms",         short = "ARMS" },
+    { id = "WARRIOR_FURY",        label = "Fury",         short = "FURY" },
+    { id = "WARRIOR_PROTECTION",  label = "Protection",   short = "PROT" },
+  },
+  PALADIN = {
+    { id = "PALADIN_HOLY",        label = "Holy",         short = "HOLY" },
+    { id = "PALADIN_PROTECTION",  label = "Protection",   short = "PROT" },
+    { id = "PALADIN_RETRIBUTION", label = "Retribution",  short = "RET"  },
+  },
+  HUNTER = {
+    { id = "HUNTER_BEAST_MASTERY", label = "Beast Mastery", short = "BM"  },
+    { id = "HUNTER_MARKSMANSHIP",  label = "Marksmanship",  short = "MM"  },
+    { id = "HUNTER_SURVIVAL",      label = "Survival",      short = "SV"  },
+  },
+  ROGUE = {
+    { id = "ROGUE_ASSASSINATION", label = "Assassination", short = "ASSA" },
+    { id = "ROGUE_COMBAT",        label = "Combat",        short = "CMBT" },
+    { id = "ROGUE_SUBTLETY",      label = "Subtlety",      short = "SUB"  },
+  },
+  PRIEST = {
+    { id = "PRIEST_DISCIPLINE",   label = "Discipline",   short = "DISC" },
+    { id = "PRIEST_HOLY",         label = "Holy",         short = "HOLY" },
+    { id = "PRIEST_SHADOW",       label = "Shadow",       short = "SHAD" },
+  },
+  SHAMAN = {
+    { id = "SHAMAN_ELEMENTAL",    label = "Elemental",    short = "ELE",   treeIdx = 1 },
+    { id = "SHAMAN_ENHANCEMENT",  label = "Enhancement",  short = "ENH",   treeIdx = 2 },
+    { id = "SHAMAN_TANK",         label = "Tank",         short = "TANK",  exportSpecId = "SHAMAN_ENHANCEMENT" },
+    { id = "SHAMAN_RESTORATION",  label = "Restoration",  short = "RESTO", treeIdx = 3 },
+  },
+  MAGE = {
+    { id = "MAGE_ARCANE",         label = "Arcane",       short = "ARC"  },
+    { id = "MAGE_FIRE",           label = "Fire",         short = "FIRE" },
+    { id = "MAGE_FROST",          label = "Frost",        short = "FRST" },
+  },
+  WARLOCK = {
+    { id = "WARLOCK_AFFLICTION",  label = "Affliction",   short = "AFF"  },
+    { id = "WARLOCK_DEMONOLOGY",  label = "Demonology",   short = "DEMO" },
+    { id = "WARLOCK_DESTRUCTION", label = "Destruction",  short = "DEST" },
+  },
+  DRUID = {
+    { id = "DRUID_BALANCE",       label = "Balance",      short = "BAL",   treeIdx = 1 },
+    { id = "DRUID_FERAL_CAT",     label = "Cat DPS",      short = "CAT",   treeIdx = 2 },
+    { id = "DRUID_FERAL_BEAR",    label = "Bear Tank",    short = "BEAR" },
+    { id = "DRUID_RESTORATION",   label = "Restoration",  short = "RESTO", treeIdx = 3 },
+  },
+}
+
+Templates.SPEC_BY_ID = {}
+for _, list in pairs(Templates.SPEC_FILTERS_BY_CLASS) do
+  for idx, entry in ipairs(list) do
+    entry.index = idx
+    Templates.SPEC_BY_ID[entry.id] = entry
+  end
+end
+
+function Templates.GetSpecChoices(classToken)
+  local out = {
+    { id = "any", label = "All Specs", short = "ALL" },
+  }
+  local list = Templates.SPEC_FILTERS_BY_CLASS[classToken]
+  if list then
+    for _, s in ipairs(list) do
+      table.insert(out, s)
+    end
+  end
+  return out
+end
+
+function Templates.GetSpecLabel(specId, includeShort)
+  if not specId or specId == "any" then
+    return includeShort and "ALL" or "All Specs"
+  end
+  local entry = Templates.SPEC_BY_ID[specId]
+  if entry then
+    return includeShort and entry.short or entry.label
+  end
+  return tostring(specId)
+end
+
+-- Returns true if a widget/variant specId should be shown under activeSpecId
+function Templates.MatchesSpec(entrySpecId, activeSpecId)
+  if not activeSpecId or activeSpecId == "any" then
+    return true
+  end
+  if not entrySpecId or entrySpecId == "any" then
+    return true
+  end
+  return entrySpecId == activeSpecId
+end
+
+-- Safely detect player's current Forever spec key (e.g. "MAGE_FROST") or nil if undecided
+local function IsReadableValue(v)
+  return v ~= nil and not (issecretvalue and issecretvalue(v))
+end
+
+local function GetTraitBandPoints()
+  if not (C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_Traits and C_Traits.GetConfigInfo
+    and C_Traits.GetTreeNodes and C_Traits.GetNodeInfo) then
+    return nil
+  end
+  local okCfg, configID = pcall(C_ClassTalents.GetActiveConfigID)
+  if not okCfg or not IsReadableValue(configID) or type(configID) ~= "number" then return nil end
+  local okInfo, info = pcall(C_Traits.GetConfigInfo, configID)
+  local treeID = okInfo and type(info) == "table" and type(info.treeIDs) == "table" and info.treeIDs[1]
+  if not IsReadableValue(treeID) or type(treeID) ~= "number" then return nil end
+  local okNodes, nodes = pcall(C_Traits.GetTreeNodes, treeID)
+  if not okNodes or type(nodes) ~= "table" or #nodes == 0 then return nil end
+
+  local columns, xs = {}, {}
+  for _, nodeID in ipairs(nodes) do
+    local okNode, node = pcall(C_Traits.GetNodeInfo, configID, nodeID)
+    if okNode and type(node) == "table" and IsReadableValue(node.posX) and type(node.posX) == "number" then
+      local ranks = IsReadableValue(node.ranksPurchased) and tonumber(node.ranksPurchased) or 0
+      if not columns[node.posX] then
+        columns[node.posX] = 0
+        table.insert(xs, node.posX)
+      end
+      columns[node.posX] = columns[node.posX] + ranks
+    end
+  end
+  if #xs < 3 then return nil end
+  table.sort(xs)
+
+  local step
+  for i = 2, #xs do
+    local gap = xs[i] - xs[i - 1]
+    if gap > 0 and (not step or gap < step) then
+      step = gap
+    end
+  end
+  if not step then return nil end
+
+  local bands = { columns[xs[1]] }
+  for i = 2, #xs do
+    if xs[i] - xs[i - 1] > step * 2 then
+      table.insert(bands, 0)
+    end
+    bands[#bands] = bands[#bands] + columns[xs[i]]
+  end
+  if #bands ~= 3 then return nil end
+  return bands
+end
+
+function NS.GetPlayerSpecKey()
+  local _, classToken = UnitClass("player")
+  local classSpecs = classToken and Templates.SPEC_FILTERS_BY_CLASS[classToken]
+  if not classSpecs then return nil end
+
+  local function ResolveTreeSpec(tabIdx)
+    if not tabIdx then return nil end
+    for i, entry in ipairs(classSpecs) do
+      if (entry.treeIdx and entry.treeIdx == tabIdx) then
+        return entry.id
+      end
+    end
+    return classSpecs[tabIdx] and classSpecs[tabIdx].id or nil
+  end
+
+  -- 1. Try Forever 1.60 Traits tree (3 column bands matching talent tab order)
+  local bands = GetTraitBandPoints()
+  if bands then
+    local bestIdx, bestPts = nil, 0
+    for i = 1, 3 do
+      local pts = bands[i] or 0
+      if pts > bestPts then
+        bestPts = pts
+        bestIdx = i
+      end
+    end
+    if bestIdx and bestPts > 0 then
+      return ResolveTreeSpec(bestIdx)
+    end
+  end
+
+  -- 2. Try Classic/TBC GetNumTalentTabs / GetTalentTabInfo
+  local getNumTabs = (C_SpecializationInfo and C_SpecializationInfo.GetNumTalentTabs) or GetNumTalentTabs
+  if getNumTabs then
+    local okCount, count = pcall(getNumTabs)
+    if okCount and IsReadableValue(count) and type(count) == "number" and count >= 2 then
+      local bestIdx, bestPts = nil, 0
+      for tab = 1, math.min(count, 3) do
+        local spent
+        if C_SpecializationInfo and C_SpecializationInfo.GetTalentTabInfo then
+          local ok, info = pcall(C_SpecializationInfo.GetTalentTabInfo, tab)
+          if ok and type(info) == "table" and IsReadableValue(info.pointsSpent) then
+            spent = tonumber(info.pointsSpent) or 0
+          end
+        elseif GetTalentTabInfo then
+          local ok, a, _, c, _, e = pcall(GetTalentTabInfo, tab)
+          if ok then
+            local raw = (type(a) == "string") and c or e
+            if IsReadableValue(raw) then spent = tonumber(raw) or 0 end
+          end
+        end
+        if spent and spent > bestPts then
+          bestPts = spent
+          bestIdx = tab
+        end
+      end
+      if bestIdx and bestPts > 0 then
+        return ResolveTreeSpec(bestIdx)
+      end
+    end
+  end
+
+  -- 3. Try Retail/Modern GetSpecialization
+  local getSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
+  if getSpec then
+    local ok, specIdx = pcall(getSpec)
+    if ok and IsReadableValue(specIdx) and type(specIdx) == "number" and classSpecs[specIdx] then
+      return classSpecs[specIdx].id
+    end
+  end
+
+  return nil
+end
+
+function Templates.GetEffectivePreviewSpec(cfg)
+  if not cfg then return "any" end
+  local mode = cfg.previewSpec or "auto"
+  if mode == "auto" then
+    local _, pClass = UnitClass("player")
+    if cfg.classToken and cfg.classToken ~= "ANY" and cfg.classToken ~= pClass then
+      return "any"
+    end
+    return NS.GetPlayerSpecKey() or "any"
+  end
+  return mode
+end
+
 Templates.GLOW_TYPES = {
   { id = "buttonOverlay", label = "Button Overlay" },
   { id = "Pixel",         label = "Pixel Glow" },
@@ -68,6 +302,22 @@ Templates.BORDER_STYLES = {
   { id = "Square Full White", label = "Square White",     size = 2,  offset = 0 },
   { id = "Blizzard Tooltip",  label = "Blizzard Tooltip", size = 12, offset = 3 },
   { id = "Blizzard Dialog",   label = "Blizzard Dialog",  size = 17, offset = 5 },
+}
+
+Templates.MISSING_BUFF_MODES = {
+  { id = "aura",           label = "Player Buff" },
+  { id = "weapon_enchant", label = "Weapon Enchant" },
+}
+
+Templates.WEAPON_ENCHANT_SLOTS = {
+  { id = "main", label = "Main Hand" },
+  { id = "off",  label = "Off Hand" },
+}
+
+Templates.WEAPON_ENCHANT_KINDS = {
+  { id = "any",       label = "Any" },
+  { id = "imbue",     label = "Imbue (Shaman/Firestone/Scroll)" },
+  { id = "temporary", label = "Oil, Stone or Poison" },
 }
 
 Templates.BAR_RESOURCES = {
@@ -263,6 +513,7 @@ function Templates.CreateWidget(widgetType, x, y, extra)
     w.spellName = extra.spellName or ""
     w.spellId = extra.spellId or nil
     w.formId = extra.formId or "any"
+    w.specId = extra.specId or "any"
     w.altSpells = extra.altSpells or {}
     w.dimOnCooldown = (extra.dimOnCooldown ~= false)
     w.hideUntilUsable = extra.hideUntilUsable and true or false
@@ -306,6 +557,7 @@ function Templates.CreateWidget(widgetType, x, y, extra)
     w.height = extra.height or 60
     w.label = extra.label or ""
     w.buffsInput = extra.buffsInput or ""
+    w.iconSpellId = extra.iconSpellId
     w.warnSeconds = tonumber(extra.warnSeconds) or 0
     w.glow = (extra.glow ~= false)
     w.glowType = extra.glowType or "buttonOverlay"
@@ -315,6 +567,9 @@ function Templates.CreateWidget(widgetType, x, y, extra)
     w.borderColor = extra.borderColor or { 1.00, 0.82, 0.20, 1 }
     w.clickToCast = extra.clickToCast and true or false
     w.rememberLastCast = (extra.rememberLastCast ~= false)
+    w.triggerMode = extra.triggerMode or "aura" -- "aura" or "weapon_enchant"
+    w.weaponSlot = extra.weaponSlot or "main"   -- "main" or "off"
+    w.enchantKind = extra.enchantKind or "any"  -- "any", "imbue", or "temporary"
     w.combatOnly = extra.combatOnly and true or false
 
   elseif widgetType == "active_aura" then
@@ -322,6 +577,7 @@ function Templates.CreateWidget(widgetType, x, y, extra)
     w.height = extra.height or 48
     w.label = extra.label or ""
     w.buffsInput = extra.buffsInput or ""
+    w.iconSpellId = extra.iconSpellId
     w.unit = extra.unit or "player"          -- "player" or "target"
     w.debuffType = extra.debuffType or "HELPFUL" -- "HELPFUL" or "HARMFUL"
     w.ownOnly = (extra.ownOnly ~= false)
@@ -389,6 +645,7 @@ function Templates.CreateWidget(widgetType, x, y, extra)
     w.color = extra.color or { 1.00, 1.00, 1.00, 1 }
     w.colorCodeHealth = (extra.colorCodeHealth ~= false)
     w.combatOnly = extra.combatOnly and true or false
+    w.specId = extra.specId or "any"
   end
 
   return w
@@ -446,6 +703,7 @@ function NS.CreateBlankConfig(emptyCanvasOnly)
     hudY = -105,
     alwaysShowOOC = true,
     hideWhileMounted = false,
+    previewSpec = "auto",
     snapToGrid = true,
     gridSize = 6,
     nextWidgetSeq = seq + 1,
@@ -616,7 +874,7 @@ local function BaseGroupLoad(cfg)
   return load
 end
 
-local function BuildChildLoad(cfg, combatMode)
+local function BuildChildLoad(cfg, combatMode, specId)
   local load = {
     use_never = false,
     size = { multi = {} },
@@ -631,6 +889,11 @@ local function BuildChildLoad(cfg, combatMode)
     load.class.multi[cfg.classToken] = true
   else
     load.use_class = nil
+  end
+  if specId and specId ~= "any" and Templates.SPEC_BY_ID[specId] then
+    local exportKey = Templates.SPEC_BY_ID[specId].exportSpecId or specId
+    load.use_forever_spec = true
+    load.forever_spec = { single = exportKey, multi = { [exportKey] = true } }
   end
   if combatMode == "combat" then
     load.use_combat = true
@@ -803,11 +1066,14 @@ function Templates.GetAbilityVariant(w, idx)
       spellName  = w.spellName or "",
       spellId    = w.spellId,
       formId     = w.formId or "any",
+      specId     = w.specId or "any",
     }
   end
   w.altSpells = w.altSpells or {}
   if type(w.altSpells[idx]) ~= "table" then
-    w.altSpells[idx] = { spellInput = "", spellName = "", spellId = nil, formId = "any" }
+    w.altSpells[idx] = { spellInput = "", spellName = "", spellId = nil, formId = "any", specId = "any" }
+  elseif not w.altSpells[idx].specId then
+    w.altSpells[idx].specId = "any"
   end
   return w.altSpells[idx]
 end
@@ -819,23 +1085,25 @@ function Templates.SetAbilityVariant(w, idx, fields)
     if fields.spellName  ~= nil then w.spellName  = fields.spellName  end
     if fields.spellId    ~= nil or fields.clearSpellId then w.spellId = fields.spellId end
     if fields.formId     ~= nil then w.formId     = fields.formId     end
+    if fields.specId     ~= nil then w.specId     = fields.specId     end
     return
   end
   w.altSpells = w.altSpells or {}
   local entry = w.altSpells[idx]
   if type(entry) ~= "table" then
-    entry = { spellInput = "", spellName = "", spellId = nil, formId = "any" }
+    entry = { spellInput = "", spellName = "", spellId = nil, formId = "any", specId = "any" }
     w.altSpells[idx] = entry
   end
   if fields.spellInput ~= nil then entry.spellInput = fields.spellInput end
   if fields.spellName  ~= nil then entry.spellName  = fields.spellName  end
   if fields.spellId    ~= nil or fields.clearSpellId then entry.spellId = fields.spellId end
   if fields.formId     ~= nil then entry.formId     = fields.formId     end
+  if fields.specId     ~= nil then entry.specId     = fields.specId     end
 end
 
 function Templates.CountAbilityVariants(w)
   local n = 0
-  for idx = 1, 3 do
+  for idx = 1, 4 do
     local v = Templates.GetAbilityVariant(w, idx)
     if NS.Trim(v.spellInput or "") ~= "" then
       n = n + 1
@@ -844,7 +1112,7 @@ function Templates.CountAbilityVariants(w)
   return n
 end
 
--- 1. Ability Cooldown Icon (supports up to 3 Form/Stance-specific skills sharing one icon slot!)
+-- 1. Ability Cooldown Icon (supports up to 4 Spec/Form-specific skills sharing one icon slot!)
 local function BuildSingleAbilityVariantAura(cfg, w, variant, parentId, prefix, usedUids, usedIds)
   local raw = NS.Trim(variant.spellInput or "")
   if raw == "" then return nil end
@@ -872,6 +1140,9 @@ local function BuildSingleAbilityVariantAura(cfg, w, variant, parentId, prefix, 
   end
 
   local baseName = prefix .. " - " .. displayName
+  if variant.specId and variant.specId ~= "any" then
+    baseName = baseName .. " [" .. Templates.GetSpecLabel(variant.specId, false) .. "]"
+  end
   if formSpec then
     baseName = baseName .. " [" .. formSpec.label .. "]"
   end
@@ -1137,13 +1408,13 @@ local function BuildSingleAbilityVariantAura(cfg, w, variant, parentId, prefix, 
     subRegions = subRegions,
     triggers = triggers,
     conditions = conditions,
-    load = BuildChildLoad(cfg, combatMode),
+    load = BuildChildLoad(cfg, combatMode, variant.specId),
   }
 end
 
 local function ExportAbilityWidget(cfg, w, parentId, prefix, usedUids, usedIds)
   local list = {}
-  for idx = 1, 3 do
+  for idx = 1, 4 do
     local variant = Templates.GetAbilityVariant(w, idx)
     local aura = BuildSingleAbilityVariantAura(cfg, w, variant, parentId, prefix, usedUids, usedIds)
     if aura then
@@ -1352,45 +1623,21 @@ local function ExportItemWidget(cfg, w, parentId, prefix, usedUids, usedIds)
     subRegions = subRegions,
     triggers = triggers,
     conditions = conditions,
-    load = BuildChildLoad(cfg, combatMode),
+    load = BuildChildLoad(cfg, combatMode, variant.specId),
   }
 end
 
--- 2. Missing Buff Alert Icon
-local function ExportMissingBuffWidget(cfg, w, parentId, prefix, usedUids, usedIds)
-  local names, rankIds, firstName = ParseBuffList(w.buffsInput or "")
-  if #names == 0 then return nil end
-
-  local label = NS.Trim(w.label or "")
-  if label == "" then label = firstName end
-  local id = UniqueChildId(prefix .. " - " .. label .. " Missing", usedIds)
-
-  local warnSec = tonumber(w.warnSeconds) or 0
-  local useRem = warnSec > 0
-
-  local subRegions = { { type = "subbackground" } }
-  local staticBorder = MakeSubBorder(w.borderStyle, w.borderColor, true, false)
-  if staticBorder then table.insert(subRegions, staticBorder) end
-  if w.glow ~= false then
-    table.insert(subRegions, MakeSubGlow(w.glowType or "buttonOverlay", w.glowColor, w.useGlowColor, true))
-  end
-  if useRem then
-    table.insert(subRegions, MakeSubText("%p", 20, "CENTER", 1))
-  end
-
-  local combatMode = w.combatOnly and "combat" or nil
-
-  local actionsTable = { init = {}, start = {}, finish = {} }
-  if w.clickToCast and firstName and firstName ~= "" then
-    local escapedEntries = {}
-    for _, nm in ipairs(names) do
-      local clean = tostring(nm or "")
-      if clean ~= "" then
-        table.insert(escapedEntries, string.format("[%q] = %q", string.lower(clean), clean))
-      end
+-- Shared click-to-cast overlay initializer for Missing Buff & Active Aura icons
+local function BuildClickToCastInitCode(names, firstName, rememberLast)
+  local escapedEntries = {}
+  for _, nm in ipairs(names) do
+    local clean = tostring(nm or "")
+    if clean ~= "" then
+      table.insert(escapedEntries, string.format("[%q] = %q", string.lower(clean), clean))
     end
-    local rememberFlag = (w.rememberLastCast ~= false) and "true" or "false"
-    local initCode = string.format([[
+  end
+  local rememberFlag = (rememberLast ~= false) and "true" or "false"
+  return string.format([[
 local env = aura_env
 if not env then return end
 local region = WeakAuras.GetRegion(env.id)
@@ -1419,11 +1666,12 @@ if not btn then
   btn:Hide()
   env._clickBtn = btn
 
-  local function SyncIcon()
-    if not rememberLast or not env.lastSpell then return end
-    local r = WeakAuras.GetRegion(env.id)
-    if not r or not r.icon then return end
-    local query = env.lastSpellId or env.lastSpell
+  local syncingIcon = false
+  local pendingIconSync = false
+  local function ResolveSpellTexture(query)
+    if env._lastTexQuery == query and env._lastTex then
+      return env._lastTex
+    end
     local tex = (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(query))
       or (GetSpellTexture and GetSpellTexture(query))
     if not tex and C_Spell and C_Spell.GetSpellInfo then
@@ -1431,13 +1679,86 @@ if not btn then
       tex = info and info.iconID
     end
     if tex then
-      r.icon:SetTexture(tex)
+      env._lastTexQuery = query
+      env._lastTex = tex
     end
+    return tex
+  end
+
+  local function ResolveSpellName(spellId)
+    if GetSpellInfo then
+      local sName = GetSpellInfo(spellId)
+      if sName then return sName end
+    end
+    if C_Spell and C_Spell.GetSpellInfo then
+      local info = C_Spell.GetSpellInfo(spellId)
+      if info and info.name then return info.name end
+    end
+    return nil
+  end
+
+  local hookedTex = setmetatable({}, { __mode = "k" })
+  local function SyncIcon()
+    if not rememberLast or not env.lastSpell or syncingIcon then return end
+    local r = WeakAuras.GetRegion(env.id)
+    if not r then return end
+    local tex = (env.lastSpellId and ResolveSpellTexture(env.lastSpellId)) or ResolveSpellTexture(env.lastSpell)
+    if not tex then return end
+    syncingIcon = true
+    if r.state and r.state.icon ~= tex then
+      r.state.icon = tex
+    end
+    if r.displayIcon ~= tex then
+      r.displayIcon = tex
+    end
+    local function apply(t)
+      if not t or type(t) ~= "table" or not t.SetTexture then return end
+      if not hookedTex[t] then
+        hookedTex[t] = true
+        hooksecurefunc(t, "SetTexture", function()
+          SyncIcon()
+        end)
+      end
+      if not t.GetTexture or t:GetTexture() ~= tex then
+        t:SetTexture(tex)
+      end
+    end
+    apply(r.icon)
+    local bad = r.blizzardAuraDisplay
+    if bad then
+      apply(bad.icon)
+      if bad.single and bad.single.missing and bad.single.missing.native then
+        apply(bad.single.missing.native.icon)
+      end
+      if bad.instances then
+        for _, inst in pairs(bad.instances) do
+          if inst then
+            if inst.native then apply(inst.native.icon) end
+            if inst.single then
+              apply(inst.single.icon)
+              if inst.single.missing and inst.single.missing.native then
+                apply(inst.single.missing.native.icon)
+              end
+            end
+          end
+        end
+      end
+    end
+    syncingIcon = false
   end
   env._syncIcon = SyncIcon
 
+  local function ScheduleIconSync()
+    if not rememberLast or pendingIconSync then return end
+    pendingIconSync = true
+    C_Timer.After(0, function()
+      pendingIconSync = false
+      SyncIcon()
+    end)
+  end
+
   local function SyncBtn()
-    SyncIcon()
+    if rememberLast then SyncIcon() end
     if InCombatLockdown() then
       env._pendingSync = true
       return
@@ -1463,46 +1784,28 @@ if not btn then
       btn:Hide()
     end
   end
-
-  if not region._fhudClickHooked then
-    region._fhudClickHooked = true
-    if region.UpdateIcon then
-      hooksecurefunc(region, "UpdateIcon", function()
-        SyncIcon()
-        C_Timer.After(0, SyncIcon)
-      end)
-    end
-    if region.SetIcon then
-      hooksecurefunc(region, "SetIcon", function()
-        SyncIcon()
-      end)
-    end
-    region:HookScript("OnShow", function()
-      SyncIcon()
-      C_Timer.After(0, SyncBtn)
-    end)
-    region:HookScript("OnHide", function()
-      if not InCombatLockdown() then btn:Hide() end
-    end)
-  end
+  env._syncBtn = SyncBtn
+  env._scheduleIconSync = ScheduleIconSync
 
   local f = CreateFrame("Frame")
   f:RegisterEvent("PLAYER_REGEN_ENABLED")
   if rememberLast then
     f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
   end
-  f:SetScript("OnEvent", function(_, event, unit, _, spellId)
+  f:SetScript("OnEvent", function(_, event, _, _, spellId)
     if event == "PLAYER_REGEN_ENABLED" then
       if env._pendingSync or env._pendingSpell then
         SyncBtn()
       end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" and spellId then
-      local sName = GetSpellInfo and GetSpellInfo(spellId)
+      local sName = ResolveSpellName(spellId)
       if sName then
         local matched = validSpells[string.lower(sName)]
         if matched then
           env.lastSpell = matched
           env.lastSpellId = spellId
+          env._lastTexQuery = nil
+          env._lastTex = nil
           SyncIcon()
           if InCombatLockdown() then
             env._pendingSpell = matched
@@ -1517,54 +1820,129 @@ if not btn then
   C_Timer.After(0, SyncBtn)
   C_Timer.After(0.5, SyncBtn)
 end
-]], firstName, rememberFlag, table.concat(escapedEntries, ", "))
 
+if not region._fhudClickHooked then
+  region._fhudClickHooked = true
+  local syncIcon = env._syncIcon
+  local scheduleIconSync = env._scheduleIconSync
+  local syncBtn = env._syncBtn
+  if rememberLast and syncIcon then
+    if region.UpdateIcon then
+      hooksecurefunc(region, "UpdateIcon", function()
+        syncIcon()
+        if scheduleIconSync then scheduleIconSync() end
+      end)
+    end
+    if region.SetIcon then
+      hooksecurefunc(region, "SetIcon", syncIcon)
+    end
+  end
+  region:HookScript("OnShow", function()
+    if rememberLast and syncIcon then syncIcon() end
+    if syncBtn then C_Timer.After(0, syncBtn) end
+  end)
+  region:HookScript("OnHide", function()
+    if not InCombatLockdown() then btn:Hide() end
+  end)
+end
+if rememberLast and env._syncIcon then
+  env._syncIcon()
+end
+]], firstName, rememberFlag, table.concat(escapedEntries, ", "))
+end
+
+-- 2. Missing Buff Alert Icon
+local function ExportMissingBuffWidget(cfg, w, parentId, prefix, usedUids, usedIds)
+  local isWeaponEnchant = (w.triggerMode == "weapon_enchant")
+  local names, rankIds, firstName = ParseBuffList(w.buffsInput or "")
+  if not isWeaponEnchant and #names == 0 then return nil end
+
+  local label = NS.Trim(w.label or "")
+  if label == "" then
+    if isWeaponEnchant then
+      label = (w.weaponSlot == "off") and "OH Weapon Enchant" or "MH Weapon Enchant"
+    else
+      label = firstName
+    end
+  end
+  local id = UniqueChildId(prefix .. " - " .. label .. " Missing", usedIds)
+
+  local warnSec = tonumber(w.warnSeconds) or 0
+  local useRem = warnSec > 0
+
+  local subRegions = { { type = "subbackground" } }
+  local staticBorder = MakeSubBorder(w.borderStyle, w.borderColor, true, false)
+  if staticBorder then table.insert(subRegions, staticBorder) end
+  if w.glow ~= false then
+    table.insert(subRegions, MakeSubGlow(w.glowType or "buttonOverlay", w.glowColor, w.useGlowColor, true))
+  end
+  if useRem then
+    table.insert(subRegions, MakeSubText("%p", 20, "CENTER", 1))
+  end
+
+  local combatMode = w.combatOnly and "combat" or nil
+
+  local actionsTable = { init = {}, start = {}, finish = {} }
+  if w.clickToCast and firstName and firstName ~= "" then
     actionsTable.init = {
       do_custom = true,
-      custom = initCode,
+      custom = BuildClickToCastInitCode(names, firstName, w.rememberLastCast),
     }
   end
 
-  return {
-    id = id,
-    uid = NewUID(usedUids),
-    parent = parentId,
-    regionType = "icon",
-    width = w.width or 60,
-    height = w.height or 60,
-    xOffset = w.x or 0,
-    yOffset = w.y or 0,
-    anchorPoint = "CENTER",
-    selfPoint = "CENTER",
-    anchorFrameType = "SCREEN",
-    frameStrata = 2,
-    alpha = 1,
-    zoom = 0,
-    icon = true,
-    iconSource = -1,
-    keepAspectRatio = false,
-    desaturate = false,
-    inverse = true,
-    cooldown = true,
-    cooldownSwipe = true,
-    cooldownEdge = false,
-    cooldownTextDisabled = false,
-    useCooldownModRate = true,
-    color = { 1, 1, 1, 1 },
-    adjustedMin = "",
-    adjustedMax = "",
-    useAdjustededMin = false,
-    useAdjustededMax = false,
-    progressSource = { -1, "" },
-    blizzardAuraDisplay = { actionSounds = true, sharedDisplay = true },
-    internalVersion = 91,
-    tocversion = 16001,
-    information = {},
-    animation = BaseAnimation(),
-    actions = actionsTable,
-    authorOptions = {},
-    config = {},
-    subRegions = subRegions,
+  local triggers
+  local displayIcon = nil
+  local inverse = true
+  if isWeaponEnchant then
+    inverse = false
+    local weaponSlot = (w.weaponSlot == "off") and "off" or "main"
+    local enchantKind = (w.enchantKind == "imbue" or w.enchantKind == "temporary") and w.enchantKind or "any"
+    -- Single name/ID matches that specific enchant; empty or comma-separated list matches any enchant of enchantKind.
+    local useExactEnchant = (#names == 1 and firstName and firstName ~= "")
+    local enchantMatch = useExactEnchant and firstName or ""
+
+    if w.iconSpellId then
+      displayIcon = select(2, NS.GetSpellInfoSafe(tonumber(w.iconSpellId)))
+    end
+    if not displayIcon and firstName and firstName ~= "" then
+      displayIcon = select(2, NS.GetSpellInfoSafe(tonumber(firstName) or firstName))
+    end
+    displayIcon = displayIcon or 134400
+
+    triggers = {
+      [1] = {
+        untrigger = {},
+        trigger = {
+          type = "item",
+          event = "Weapon Enchant",
+          weapon = weaponSlot,
+          enchantKind = enchantKind,
+          use_enchant = useExactEnchant,
+          enchant = enchantMatch,
+          showOn = "showOnMissing",
+        },
+      },
+      disjunctive = "any",
+      activeTriggerMode = 1,
+    }
+    if useRem then
+      triggers[2] = {
+        untrigger = {},
+        trigger = {
+          type = "item",
+          event = "Weapon Enchant",
+          weapon = weaponSlot,
+          enchantKind = enchantKind,
+          use_enchant = useExactEnchant,
+          enchant = enchantMatch,
+          showOn = "showOnActive",
+          use_remaining = true,
+          remaining_operator = "<=",
+          remaining = tostring(warnSec),
+        },
+      }
+    end
+  else
     triggers = {
       [1] = {
         untrigger = {},
@@ -1599,7 +1977,51 @@ end
       secretFallback = "none",
       disjunctive = "any",
       activeTriggerMode = 1,
-    },
+    }
+  end
+
+  return {
+    id = id,
+    uid = NewUID(usedUids),
+    parent = parentId,
+    regionType = "icon",
+    width = w.width or 60,
+    height = w.height or 60,
+    xOffset = w.x or 0,
+    yOffset = w.y or 0,
+    anchorPoint = "CENTER",
+    selfPoint = "CENTER",
+    anchorFrameType = "SCREEN",
+    frameStrata = 2,
+    alpha = 1,
+    zoom = 0,
+    icon = true,
+    iconSource = -1,
+    displayIcon = displayIcon,
+    keepAspectRatio = false,
+    desaturate = false,
+    inverse = inverse,
+    cooldown = true,
+    cooldownSwipe = true,
+    cooldownEdge = false,
+    cooldownTextDisabled = false,
+    useCooldownModRate = true,
+    color = { 1, 1, 1, 1 },
+    adjustedMin = "",
+    adjustedMax = "",
+    useAdjustededMin = false,
+    useAdjustededMax = false,
+    progressSource = { -1, "" },
+    blizzardAuraDisplay = { actionSounds = true, sharedDisplay = true },
+    internalVersion = 91,
+    tocversion = 16001,
+    information = {},
+    animation = BaseAnimation(),
+    actions = actionsTable,
+    authorOptions = {},
+    config = {},
+    subRegions = subRegions,
+    triggers = triggers,
     conditions = {},
     load = BuildChildLoad(cfg, combatMode),
   }
@@ -1667,146 +2089,9 @@ local function ExportActiveAuraWidget(cfg, w, parentId, prefix, usedUids, usedId
 
   local actionsTable = { init = {}, start = {}, finish = {} }
   if w.clickToCast and firstName and firstName ~= "" then
-    local escapedEntries = {}
-    for _, nm in ipairs(names) do
-      local clean = tostring(nm or "")
-      if clean ~= "" then
-        table.insert(escapedEntries, string.format("[%q] = %q", string.lower(clean), clean))
-      end
-    end
-    local rememberFlag = (w.rememberLastCast ~= false) and "true" or "false"
-    local initCode = string.format([[
-local env = aura_env
-if not env then return end
-local region = WeakAuras.GetRegion(env.id)
-if not region then return end
-local defaultSpell = %q
-local rememberLast = %s
-local validSpells = { %s }
-env.lastSpell = env.lastSpell or defaultSpell
-
-local btn = env._clickBtn
-if not btn then
-  btn = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
-  btn:RegisterForClicks("AnyUp", "AnyDown")
-  btn:SetAttribute("type", "spell")
-  btn:SetAttribute("unit", "player")
-  btn:SetAttribute("spell", env.lastSpell)
-  btn:SetFrameStrata("MEDIUM")
-  btn:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-  btn:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText(env.lastSpell or defaultSpell, 1, 1, 1)
-    GameTooltip:AddLine("Click to cast (out of combat)", 0.4, 0.9, 1.0)
-    GameTooltip:Show()
-  end)
-  btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  btn:Hide()
-  env._clickBtn = btn
-
-  local function SyncIcon()
-    if not rememberLast or not env.lastSpell then return end
-    local r = WeakAuras.GetRegion(env.id)
-    if not r or not r.icon then return end
-    local query = env.lastSpellId or env.lastSpell
-    local tex = (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(query))
-      or (GetSpellTexture and GetSpellTexture(query))
-    if not tex and C_Spell and C_Spell.GetSpellInfo then
-      local info = C_Spell.GetSpellInfo(query)
-      tex = info and info.iconID
-    end
-    if tex then
-      r.icon:SetTexture(tex)
-    end
-  end
-  env._syncIcon = SyncIcon
-
-  local function SyncBtn()
-    SyncIcon()
-    if InCombatLockdown() then
-      env._pendingSync = true
-      return
-    end
-    env._pendingSync = false
-    if env._pendingSpell then
-      btn:SetAttribute("spell", env._pendingSpell)
-      env._pendingSpell = nil
-    end
-    local r = WeakAuras.GetRegion(env.id)
-    if r and r:IsVisible() then
-      local x, y = r:GetCenter()
-      if not x then
-        btn:Hide()
-        return
-      end
-      local k = r:GetEffectiveScale() / UIParent:GetEffectiveScale()
-      btn:ClearAllPoints()
-      btn:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * k, y * k)
-      btn:SetSize(r:GetWidth() * k, r:GetHeight() * k)
-      btn:Show()
-    else
-      btn:Hide()
-    end
-  end
-
-  if not region._fhudClickHooked then
-    region._fhudClickHooked = true
-    if region.UpdateIcon then
-      hooksecurefunc(region, "UpdateIcon", function()
-        SyncIcon()
-        C_Timer.After(0, SyncIcon)
-      end)
-    end
-    if region.SetIcon then
-      hooksecurefunc(region, "SetIcon", function()
-        SyncIcon()
-      end)
-    end
-    region:HookScript("OnShow", function()
-      SyncIcon()
-      C_Timer.After(0, SyncBtn)
-    end)
-    region:HookScript("OnHide", function()
-      if not InCombatLockdown() then btn:Hide() end
-    end)
-  end
-
-  local f = CreateFrame("Frame")
-  f:RegisterEvent("PLAYER_REGEN_ENABLED")
-  if rememberLast then
-    f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-  end
-  f:SetScript("OnEvent", function(_, event, unit, _, spellId)
-    if event == "PLAYER_REGEN_ENABLED" then
-      if env._pendingSync or env._pendingSpell then
-        SyncBtn()
-      end
-    elseif event == "UNIT_SPELLCAST_SUCCEEDED" and spellId then
-      local sName = GetSpellInfo and GetSpellInfo(spellId)
-      if sName then
-        local matched = validSpells[string.lower(sName)]
-        if matched then
-          env.lastSpell = matched
-          env.lastSpellId = spellId
-          SyncIcon()
-          if InCombatLockdown() then
-            env._pendingSpell = matched
-          else
-            btn:SetAttribute("spell", matched)
-          end
-        end
-      end
-    end
-  end)
-
-  C_Timer.After(0, SyncBtn)
-  C_Timer.After(0.5, SyncBtn)
-end
-]], firstName, rememberFlag, table.concat(escapedEntries, ", "))
-
     actionsTable.init = {
       do_custom = true,
-      custom = initCode,
+      custom = BuildClickToCastInitCode(names, firstName, w.rememberLastCast),
     }
   end
 
@@ -2599,7 +2884,7 @@ local function ExportTextWidget(cfg, w, parentId, prefix, usedUids, usedIds)
       activeTriggerMode = -10,
     },
     conditions = conditions,
-    load = BuildChildLoad(cfg, combatMode),
+    load = BuildChildLoad(cfg, combatMode, variant.specId),
   }
 end
 
@@ -2776,6 +3061,25 @@ function Templates.ImportTransmitTable(transmit, targetCfg)
     return "any"
   end
 
+  local function ExtractSpecId(a)
+    local load = a and a.load
+    if not load then return "any" end
+    if load.use_forever_spec and load.forever_spec and load.forever_spec.single then
+      local key = load.forever_spec.single
+      if Templates.SPEC_BY_ID[key] then return key end
+    elseif load.use_forever_spec == false and load.forever_spec and type(load.forever_spec.multi) == "table" then
+      local found, count = nil, 0
+      for key, state in pairs(load.forever_spec.multi) do
+        if state == true and Templates.SPEC_BY_ID[key] then
+          found = key
+          count = count + 1
+        end
+      end
+      if count == 1 and found then return found end
+    end
+    return "any"
+  end
+
   local function ExtractBuffCSV(tr)
     local list = {}
     for _, s in ipairs(tr.auranames or {}) do
@@ -2870,6 +3174,26 @@ function Templates.ImportTransmitTable(transmit, targetCfg)
           for _, sr in ipairs(a.subRegions or {}) do
             if sr.type == "subglow" and sr.glow then ringMatch.procGlow = true end
           end
+        elseif tr.type == "item" and tr.event == "Weapon Enchant" then
+          local bStyle, bCol = ExtractBorder(a)
+          local warnSec = 0
+          local t2 = a.triggers and a.triggers[2] and a.triggers[2].trigger
+          if t2 and t2.event == "Weapon Enchant" and t2.use_remaining then
+            warnSec = tonumber(t2.remaining) or 0
+          end
+          table.insert(widgets, Templates.CreateWidget("missing_buff", x, y, {
+            id = GenId(),
+            width = w,
+            height = h,
+            triggerMode = "weapon_enchant",
+            weaponSlot = (tr.weapon == "off") and "off" or "main",
+            enchantKind = tr.enchantKind or "any",
+            buffsInput = (tr.use_enchant and tr.enchant) and tostring(tr.enchant) or "",
+            warnSeconds = warnSec,
+            borderStyle = bStyle,
+            borderColor = bCol,
+            combatOnly = (a.load and a.load.use_combat == true) or false,
+          }))
         elseif tr.type == "item" then
           local bStyle, bCol = ExtractBorder(a)
           local rawItem = tostring(tr.itemName or "")
@@ -2892,15 +3216,17 @@ function Templates.ImportTransmitTable(transmit, targetCfg)
           local sInput = rawSpell and tostring(rawSpell) or ""
           local sName, _, sId = NS.GetSpellInfoSafe(tonumber(sInput) or sInput)
           local formId = ExtractFormId(a)
+          local specId = ExtractSpecId(a)
           local slotKey = x .. ":" .. y .. ":" .. w .. ":" .. h
           local existing = abilityBySlot[slotKey]
-          if existing and formId ~= "any" then
+          if existing and (formId ~= "any" or specId ~= "any") then
             existing.altSpells = existing.altSpells or {}
             table.insert(existing.altSpells, {
               spellInput = sInput,
               spellName = sName or sInput,
               spellId = sId or tonumber(sInput),
               formId = formId,
+              specId = specId,
             })
           elseif not existing then
             local hasGlow, glowType, glowCol, useGlowCol = false, "buttonOverlay", { 1, 0.85, 0.2, 1 }, false
@@ -2921,6 +3247,7 @@ function Templates.ImportTransmitTable(transmit, targetCfg)
               spellName = sName or sInput,
               spellId = sId or tonumber(sInput),
               formId = formId,
+              specId = specId,
               readyGlow = hasGlow,
               readyGlowType = glowType,
               readyGlowColor = glowCol,
