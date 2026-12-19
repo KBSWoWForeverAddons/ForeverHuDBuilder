@@ -518,6 +518,7 @@ function Templates.CreateWidget(widgetType, x, y, extra)
     w.dimOnCooldown = (extra.dimOnCooldown ~= false)
     w.dimUntilUsable = extra.dimUntilUsable and true or false
     w.hideUntilUsable = extra.hideUntilUsable and true or false
+    w.hideIfNotKnown = extra.hideIfNotKnown and true or false
     w.showCooldownText = (extra.showCooldownText ~= false)
     w.readyGlow = extra.readyGlow and true or false
     w.readyGlowType = extra.readyGlowType or "buttonOverlay"
@@ -566,7 +567,7 @@ function Templates.CreateWidget(widgetType, x, y, extra)
     w.useGlowColor = extra.useGlowColor and true or false
     w.borderStyle = extra.borderStyle or "None"
     w.borderColor = extra.borderColor or { 1.00, 0.82, 0.20, 1 }
-    w.clickToCast = extra.clickToCast and true or false
+    w.clickToCast = (extra.clickToCast ~= false)
     w.rememberLastCast = (extra.rememberLastCast ~= false)
     w.triggerMode = extra.triggerMode or "aura" -- "aura" or "weapon_enchant"
     w.weaponSlot = extra.weaponSlot or "main"   -- "main" or "off"
@@ -891,6 +892,78 @@ local function BaseAnimation()
   }
 end
 
+local function GetClassForSpecId(specId)
+  if not specId or specId == "any" then return nil end
+  for cls, list in pairs(Templates.SPEC_FILTERS_BY_CLASS) do
+    for _, entry in ipairs(list) do
+      if entry.id == specId then return cls end
+    end
+  end
+  return nil
+end
+
+local function ResolveExportClass(cfg, specId)
+  local cls = cfg and cfg.classToken
+  if cls and cls ~= "ANY" then return cls end
+  local specCls = GetClassForSpecId(specId)
+  if specCls then return specCls end
+  if cfg and cfg.widgets then
+    for _, w in ipairs(cfg.widgets) do
+      specCls = GetClassForSpecId(w.specId)
+      if specCls then return specCls end
+      for _, alt in ipairs(w.altSpells or {}) do
+        specCls = GetClassForSpecId(alt.specId)
+        if specCls then return specCls end
+      end
+    end
+  end
+  local _, pClass = UnitClass("player")
+  return pClass
+end
+
+local function PopulateClassAndSpecLoad(load, exportClass)
+  if not exportClass or exportClass == "ANY" then return end
+  load.use_class = true
+  load.class.single = exportClass
+  load.class.multi[exportClass] = true
+
+  local classID = WeakAuras and WeakAuras.class_ids and WeakAuras.class_ids[exportClass]
+  if not classID and GetNumClasses and GetClassInfo then
+    for cid = 1, GetNumClasses() do
+      local _, file = GetClassInfo(cid)
+      if file == exportClass then
+        classID = cid
+        break
+      end
+    end
+  end
+  if classID then
+    local multi = {}
+    local firstSpec = nil
+    local getNum = (C_SpecializationInfo and C_SpecializationInfo.GetNumSpecializationsForClassID) or GetNumSpecializationsForClassID
+    local getInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfoForClassID) or GetSpecializationInfoForClassID
+    local n = (getNum and getNum(classID)) or 0
+    if n > 0 and getInfo then
+      for i = 1, n do
+        local sid = getInfo(classID, i)
+        if sid then
+          multi[sid] = true
+          if not firstSpec then firstSpec = sid end
+        end
+      end
+    end
+    if not firstSpec then
+      multi[classID] = true
+      firstSpec = classID
+    end
+    load.use_class_and_spec = false
+    load.class_and_spec = {
+      single = firstSpec,
+      multi = multi,
+    }
+  end
+end
+
 local function BaseGroupLoad(cfg)
   local load = {
     talent = { multi = {} },
@@ -898,11 +971,8 @@ local function BaseGroupLoad(cfg)
     size   = { multi = {} },
     spec   = { multi = {} },
   }
-  if cfg and cfg.classToken and cfg.classToken ~= "ANY" then
-    load.use_class = true
-    load.class.single = cfg.classToken
-    load.class.multi[cfg.classToken] = true
-  end
+  local exportClass = ResolveExportClass(cfg)
+  PopulateClassAndSpecLoad(load, exportClass)
   return load
 end
 
@@ -913,19 +983,25 @@ local function BuildChildLoad(cfg, combatMode, specId)
     class = { multi = {} },
     talent = { multi = {} },
     spec = { multi = {} },
-    use_class_and_spec = false,
   }
-  if cfg.classToken and cfg.classToken ~= "ANY" then
-    load.use_class = true
-    load.class.single = cfg.classToken
-    load.class.multi[cfg.classToken] = true
+  local exportClass = ResolveExportClass(cfg, specId)
+  if exportClass and exportClass ~= "ANY" then
+    PopulateClassAndSpecLoad(load, exportClass)
   else
     load.use_class = nil
   end
   if specId and specId ~= "any" and Templates.SPEC_BY_ID[specId] then
-    local exportKey = Templates.SPEC_BY_ID[specId].exportSpecId or specId
-    load.use_forever_spec = true
-    load.forever_spec = { single = exportKey, multi = { [exportKey] = true } }
+    if specId == "DRUID_FERAL_CAT" or specId == "DRUID_FERAL_BEAR" then
+      load.use_forever_spec = false
+      load.forever_spec = {
+        single = specId,
+        multi = { DRUID_FERAL_CAT = true, DRUID_FERAL_BEAR = true, DRUID_FERAL_COMBAT = true },
+      }
+    else
+      local exportKey = Templates.SPEC_BY_ID[specId].exportSpecId or specId
+      load.use_forever_spec = true
+      load.forever_spec = { single = exportKey, multi = { [exportKey] = true } }
+    end
   end
   if combatMode == "combat" then
     load.use_combat = true
@@ -1418,6 +1494,14 @@ local function BuildSingleAbilityVariantAura(cfg, w, variant, parentId, prefix, 
   end
 
   local combatMode = (w.combatOnly or not cfg.alwaysShowOOC) and "combat" or nil
+  local childLoad = BuildChildLoad(cfg, combatMode, variant.specId)
+  if w.hideIfNotKnown then
+    childLoad.use_spellknown = true
+    childLoad.spellknown = tostring(triggerVal)
+    if exactSpell then
+      childLoad.use_exact_spellknown = true
+    end
+  end
 
   return {
     id = id,
@@ -1461,7 +1545,7 @@ local function BuildSingleAbilityVariantAura(cfg, w, variant, parentId, prefix, 
     subRegions = subRegions,
     triggers = triggers,
     conditions = conditions,
-    load = BuildChildLoad(cfg, combatMode, variant.specId),
+    load = childLoad,
   }
 end
 
@@ -2417,10 +2501,14 @@ local function ExportRingWidget(cfg, w, parentId, prefix, usedUids, usedIds)
 
     local iconConditions = {}
     if showMode == "showAlways" then
+      local inactiveChanges = { { property = "desaturate", value = true } }
+      if w.procGlow then
+        table.insert(inactiveChanges, { property = "sub.2.glow", value = false })
+      end
       table.insert(iconConditions, {
         linked = false,
         check = { trigger = 1, variable = "faAuraActive", value = 0 },
-        changes = { { property = "desaturate", value = true } },
+        changes = inactiveChanges,
       })
     end
 
@@ -2984,7 +3072,7 @@ local function ExportTextWidget(cfg, w, parentId, prefix, usedUids, usedIds)
     tocversion = 16001,
     information = { showNilIsFalse = true },
     animation = BaseAnimation(),
-    actions = actionsTable,
+    actions = { init = {}, start = {}, finish = {} },
     authorOptions = {},
     config = {},
     subRegions = { { type = "subbackground" } },
@@ -2993,7 +3081,7 @@ local function ExportTextWidget(cfg, w, parentId, prefix, usedUids, usedIds)
       activeTriggerMode = -10,
     },
     conditions = conditions,
-    load = BuildChildLoad(cfg, combatMode, variant.specId),
+    load = BuildChildLoad(cfg, combatMode, w.specId),
   }
 end
 
@@ -3079,11 +3167,7 @@ function Templates.BuildTransmitTable(cfg)
   end
 
   local rootIcon = "Interface\\Icons\\INV_Misc_Gear_01"
-  local targetClass = cfg.classToken
-  if not targetClass or targetClass == "ANY" then
-    local _, pClass = UnitClass("player")
-    targetClass = pClass
-  end
+  local targetClass = ResolveExportClass(cfg)
   for _, c in ipairs(Templates.CLASSES) do
     if c.token == targetClass and c.icon then
       rootIcon = c.icon
@@ -3187,6 +3271,10 @@ function Templates.ImportTransmitTable(transmit, targetCfg)
         end
       end
       if count == 1 and found then return found end
+      if count == 2 and load.forever_spec.multi.DRUID_FERAL_CAT and load.forever_spec.multi.DRUID_FERAL_BEAR then
+        local s = load.forever_spec.single
+        if s == "DRUID_FERAL_CAT" or s == "DRUID_FERAL_BEAR" then return s end
+      end
     end
     return "any"
   end
@@ -3367,6 +3455,7 @@ function Templates.ImportTransmitTable(transmit, targetCfg)
               borderColor = bCol,
               useExactSpellId = tr.use_exact_spellName and true or false,
               combatOnly = (a.load and a.load.use_combat == true) or false,
+              hideIfNotKnown = (a.load and a.load.use_spellknown == true) or false,
             })
             abilityBySlot[slotKey] = aw
             table.insert(widgets, aw)
@@ -3386,6 +3475,7 @@ function Templates.ImportTransmitTable(transmit, targetCfg)
               borderStyle = bStyle,
               borderColor = bCol,
               combatOnly = (a.load and a.load.use_combat == true) or false,
+              hideIfNotKnown = (a.load and a.load.use_spellknown == true) or false,
             }))
           elseif isExpiringCompanion then
             -- Merge back into the matching Missing Buff widget at the same (x, y)
@@ -3408,6 +3498,7 @@ function Templates.ImportTransmitTable(transmit, targetCfg)
                 borderStyle = bStyle,
                 borderColor = bCol,
                 combatOnly = (a.load and a.load.use_combat == true) or false,
+              hideIfNotKnown = (a.load and a.load.use_spellknown == true) or false,
               }))
             end
           else
@@ -3422,6 +3513,7 @@ function Templates.ImportTransmitTable(transmit, targetCfg)
               borderStyle = bStyle,
               borderColor = bCol,
               combatOnly = (a.load and a.load.use_combat == true) or false,
+              hideIfNotKnown = (a.load and a.load.use_spellknown == true) or false,
             }))
           end
         else

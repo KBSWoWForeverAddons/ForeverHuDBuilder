@@ -109,7 +109,7 @@ local function BuildPriestAllSpecs()
         { spellInput = "Shadowform",     spellName = "Shadowform",     spellId = 15473,  color = { 0.78, 0.42, 1.00, 1 } },
       }
       w.showCenterIcon = true
-      w.onlyWhenActive = false
+      w.onlyWhenActive = true
       w.procGlow = true
     elseif w.type == "bar" then
       w.resourceId = 0 -- Mana

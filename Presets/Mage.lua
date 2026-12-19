@@ -109,7 +109,7 @@ local function BuildMageAllSpecs()
         { spellInput = "Fingers of Frost", spellName = "Fingers of Frost", spellId = 44544, color = { 0.95, 0.95, 1.00, 1 } },
       }
       w.showCenterIcon = true
-      w.onlyWhenActive = false
+      w.onlyWhenActive = true
       w.procGlow = true
     elseif w.type == "bar" then
       w.resourceId = 0 -- Mana

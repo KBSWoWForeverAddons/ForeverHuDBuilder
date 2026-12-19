@@ -107,7 +107,7 @@ local function BuildWarriorAllSpecs()
         { spellInput = "Retaliation",      spellName = "Retaliation",      spellId = 20230, color = { 0.95, 0.95, 1.00, 1 } },
       }
       w.showCenterIcon = true
-      w.onlyWhenActive = false
+      w.onlyWhenActive = true
       w.procGlow = true
     elseif w.type == "bar" then
       w.resourceId = 1 -- Rage
@@ -116,10 +116,14 @@ local function BuildWarriorAllSpecs()
     end
   end
 
-  -- 3 Right-Side Missing Buff Alerts
+  -- Right-Side Missing Buff Alert
   SetAlert(cfg, 108, "Shout",        "Battle Shout, Commanding Shout", 6673)
-  SetAlert(cfg, 38,  "Shield Block", "Shield Block",                   2565)
-  SetAlert(cfg, -32, "Disarm",       "Disarm",                         676)
+  for i = #(cfg.widgets or {}), 1, -1 do
+    local w = cfg.widgets[i]
+    if w.type == "missing_buff" and (w.y == 38 or w.y == -32) then
+      table.remove(cfg.widgets, i)
+    end
+  end
 
   -- Left-margin Target Debuff trackers
   local seq = cfg.nextWidgetSeq or 20

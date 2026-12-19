@@ -98,14 +98,14 @@ local function BuildWarlockAllSpecs()
   for _, w in ipairs(cfg.widgets or {}) do
     if w.type == "ring" then
       w.entries = {
-        { spellInput = "Nightfall",     spellName = "Nightfall",     spellId = 18094,  color = { 0.78, 0.42, 1.00, 1 } },
+        { spellInput = "Shadow Trance", spellName = "Shadow Trance", spellId = 17941,  color = { 0.78, 0.42, 1.00, 1 } },
         { spellInput = "Soul Link",     spellName = "Soul Link",     spellId = 19028,  color = { 0.05, 0.87, 1.00, 1 } },
         { spellInput = "Demonic Pact",  spellName = "Demonic Pact",  spellId = 425464, color = { 1.00, 0.82, 0.15, 1 } },
         { spellInput = "Shadow Ward",   spellName = "Shadow Ward",   spellId = 6229,   color = { 0.95, 0.95, 1.00, 1 } },
         { spellInput = "Metamorphosis", spellName = "Metamorphosis", spellId = 403789, color = { 1.00, 0.35, 0.25, 1 } },
       }
       w.showCenterIcon = true
-      w.onlyWhenActive = false
+      w.onlyWhenActive = true
       w.procGlow = true
     elseif w.type == "bar" then
       w.resourceId = 0 -- Mana

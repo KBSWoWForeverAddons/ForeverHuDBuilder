@@ -1,5 +1,22 @@
 # Changelog
 
+## [v1.5.0] - 2026-12-18
+### Added
+- **Hide if Not Learned (Ability Icons):** Added a **Hide if Not Learned** option on Ability Icons (`load.use_spellknown`) so untalented or unlearned abilities stay hidden until your character knows the spell.
+- **Right-Click Preset Deletion:** Right-clicking any saved preset in the **Load Preset** menu now deletes it.
+
+### Changed
+- **Clickable Missing Buff Alerts by Default:** All Missing Buff alerts (`clickToCast`) now default to enabled across all class presets and new widgets, matching Paladin.
+- **Center Ring Auto-Hide by Default:** Enabled **Hide Icon Until Active** (`onlyWhenActive = true`) on all class preset Center Rings so the center icon stays hidden until a proc or buff is active.
+- **WoW Forever Preset Refinements:**
+  - **Druid:** Updated all 4 specs to match WoW Forever (removed Berserk, Tiger's Fury, Lifebloom, and Omen of Clarity missing-buff alert; added **Shifting Power** `1322605`, **Challenging Roar**, **Demoralizing Roar**, **Swiftmend**, **Faerie Fire (Feral)**, **Nature's Grace** `16886`, and **Eclipse** `408248`; fixed **Feral Charge - Bear** `16979`; gated **Frenzied Regeneration** to Bear form; added the extra Feral top row).
+  - **Warlock, Warrior, Hunter, Rogue:** Replaced passive `Nightfall` with **Shadow Trance** (`17941`) in the Warlock ring, and removed non-self-buff alerts (`Shield Block`, `Disarm`, `Sniper Training`, `Slice and Dice`) from Missing Buff slots.
+
+### Fixed
+- **Center Ring Inactive Glow:** Fixed Center Ring icons keeping their border glow while dimmed/inactive (`faAuraActive == 0`).
+- **Feral Druid Multi-Spec Loading:** Updated Feral Cat/Bear exports to include `DRUID_FERAL_CAT`, `DRUID_FERAL_BEAR`, and `DRUID_FERAL_COMBAT` so Cat and Bear forms swap cleanly on any Feral Druid.
+- **Player Class Load Filter on Export:** Exported HUDs now populate ForeverAuras' `class_and_spec` load table directly (and infer class from spec filters or current character when set to Any Class), ensuring **Player Class** stays checked on export.
+
 ## [v1.4.0] - 2026-12-18
 ### Added
 - **Hide Until Usable & Hide Until Ready:** Added **Hide Until Usable** on Ability Icons (stays invisible until off cooldown and usable) and **Hide Until Ready** on Item Cooldowns (stays invisible while on cooldown or at 0 bag/charge count).

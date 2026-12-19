@@ -86,6 +86,15 @@ function NS.LoadPreset(name)
   return false
 end
 
+function NS.DeletePreset(name)
+  local db = EnsureDB()
+  if db.presets[name] then
+    db.presets[name] = nil
+    return true
+  end
+  return false
+end
+
 local standaloneMinimapBtn
 
 local function UpdateStandaloneMinimapPos(btn, angleDeg)

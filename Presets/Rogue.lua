@@ -104,7 +104,7 @@ local function BuildRogueAllSpecs()
         { spellInput = "Stealth",         spellName = "Stealth",         spellId = 1784,  color = { 0.78, 0.42, 1.00, 1 } },
       }
       w.showCenterIcon = true
-      w.onlyWhenActive = false
+      w.onlyWhenActive = true
       w.procGlow = true
     elseif w.type == "bar" then
       w.resourceId = 3 -- Energy
@@ -113,8 +113,13 @@ local function BuildRogueAllSpecs()
     end
   end
 
-  -- 3 Right-Side Missing Buff Alerts (MH/OH use Weapon Enchant triggers for any poison/oil/stone)
-  SetAlert(cfg, 108, "Slice and Dice", "Slice and Dice", 5171)
+  -- 2 Right-Side Missing Buff Alerts (MH/OH use Weapon Enchant triggers for any poison/oil/stone)
+  for i = #(cfg.widgets or {}), 1, -1 do
+    local w = cfg.widgets[i]
+    if w.type == "missing_buff" and w.y == 108 then
+      table.remove(cfg.widgets, i)
+    end
+  end
   local mh = SetAlert(cfg, 38,  "MH Poison", "Instant Poison, Deadly Poison, Wound Poison, Crippling Poison, Mind-numbing Poison", 8679)
   if mh then
     mh.triggerMode = "weapon_enchant"

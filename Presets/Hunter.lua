@@ -109,7 +109,7 @@ local function BuildHunterAllSpecs()
         { spellInput = "Deterrence",      spellName = "Deterrence",      spellId = 19263,  color = { 0.95, 0.95, 1.00, 1 } },
       }
       w.showCenterIcon = true
-      w.onlyWhenActive = false
+      w.onlyWhenActive = true
       w.procGlow = true
     elseif w.type == "bar" then
       w.resourceId = 0 -- Mana
@@ -118,10 +118,15 @@ local function BuildHunterAllSpecs()
     end
   end
 
-  -- 3 Right-Side Missing Buff Alerts
+  -- 2 Right-Side Missing Buff Alerts (Sniper Training is tracked in the Center Ring)
   SetAlert(cfg, 108, "Aspect",          "Aspect of the Hawk, Aspect of the Viper, Aspect of the Monkey, Aspect of the Cheetah, Aspect of the Pack, Aspect of the Wild, Aspect of the Beast", 13165)
   SetAlert(cfg, 38,  "Trueshot",        "Trueshot Aura", 19506)
-  SetAlert(cfg, -32, "Sniper Training", "Sniper Training", 415399)
+  for i = #(cfg.widgets or {}), 1, -1 do
+    local w = cfg.widgets[i]
+    if w.type == "missing_buff" and w.y == -32 then
+      table.remove(cfg.widgets, i)
+    end
+  end
 
   -- Left-margin Target Debuff trackers
   local seq = cfg.nextWidgetSeq or 20

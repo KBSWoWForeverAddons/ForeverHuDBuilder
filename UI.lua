@@ -456,12 +456,13 @@ local function ShowMenu(anchor, items)
   for _, b in ipairs(dropdownMenu._buttons) do b:Hide() end
 
   local rowH = 22
-  local width = 180
+  local width = 215
   for i, item in ipairs(items) do
     local b = dropdownMenu._buttons[i]
     if not b then
       b = CreateFrame("Button", nil, dropdownMenu)
       b:SetHeight(rowH)
+      b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
       local hl = b:CreateTexture(nil, "HIGHLIGHT")
       hl:SetAllPoints(b)
       hl:SetColorTexture(0.24, 0.42, 0.68, 0.45)
@@ -474,9 +475,13 @@ local function ShowMenu(anchor, items)
     b:SetWidth(width - 4)
     b:SetPoint("TOPLEFT", dropdownMenu, "TOPLEFT", 2, -2 - (i - 1) * rowH)
     b._text:SetText(tostring(item.label or ""))
-    b:SetScript("OnClick", function()
+    b:SetScript("OnClick", function(_, button)
       dropdownMenu:Hide()
-      if item.onSelect then item.onSelect() end
+      if button == "RightButton" and item.onRightClick then
+        item.onRightClick()
+      elseif item.onSelect then
+        item.onSelect()
+      end
     end)
     b:Show()
   end
@@ -1677,6 +1682,7 @@ function UI._RefreshProperties(cfg, w)
     p._cbDim:SetChecked(w.dimOnCooldown ~= false)
     p._cbDimUsable:SetChecked(w.dimUntilUsable and true or false)
     p._cbHideUsable:SetChecked(w.hideUntilUsable and true or false)
+    p._cbHideNotKnown:SetChecked(w.hideIfNotKnown and true or false)
     p._cbCDText:SetChecked(w.showCooldownText ~= false)
     p._cbCombat:SetChecked(w.combatOnly and true or false)
     p._cbExact:SetChecked(w.useExactSpellId and true or false)
@@ -2070,7 +2076,7 @@ function UI.CreateMainFrame()
       end
     end
     if #savedNames > 0 then
-      table.insert(items, { label = "|cffffdd44— My Saved Presets —|r", onSelect = function() end })
+      table.insert(items, { label = "|cffffdd44— Saved (Right-Click: Delete) —|r", onSelect = function() end })
       for _, pname in ipairs(savedNames) do
         table.insert(items, {
           label = pname,
@@ -2081,6 +2087,11 @@ function UI.CreateMainFrame()
             wipe(selectedWidgetIds)
             UI.Refresh()
             UI.SetStatus("Loaded preset: " .. pname, 0.45, 0.95, 0.60)
+          end,
+          onRightClick = function()
+            if NS.DeletePreset(pname) then
+              UI.SetStatus("Deleted preset: " .. pname, 1.0, 0.65, 0.30)
+            end
           end,
         })
       end
@@ -2869,6 +2880,14 @@ function UI.CreateMainFrame()
     end
   end)
   pAb._lowResSwatch:SetPoint("LEFT", pAb._cbLowRes, "RIGHT", 130, 0)
+
+  pAb._cbHideNotKnown = CreateCheckBox(pAb, "Hide if Not Learned", 130, function(v)
+    local w = FindWidget(GetConfig(), selectedWidgetId)
+    if w then w.hideIfNotKnown = v end
+  end)
+  pAb._cbHideNotKnown._tooltipTitle = "Hide if Not Learned"
+  pAb._cbHideNotKnown._tooltip = "Only show this icon if your character has learned or talented the spell."
+  pAb._cbHideNotKnown:SetPoint("LEFT", pAb._lowResSwatch, "RIGHT", 24, 0)
 
   --------------------------------------------------------------------
   -- Detail 1b: Item / Equipment Slot Cooldown Properties

@@ -115,7 +115,7 @@ local function BuildShamanAllSpecs()
         { spellInput = "Earth Shield",     spellName = "Earth Shield",     spellId = 974,    color = { 1.00, 0.55, 0.15, 1 } },
       }
       w.showCenterIcon = true
-      w.onlyWhenActive = false
+      w.onlyWhenActive = true
       w.procGlow = true
     elseif w.type == "bar" then
       w.resourceId = 0 -- Mana
