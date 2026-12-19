@@ -1675,6 +1675,7 @@ function UI._RefreshProperties(cfg, w)
     end
 
     p._cbDim:SetChecked(w.dimOnCooldown ~= false)
+    p._cbDimUsable:SetChecked(w.dimUntilUsable and true or false)
     p._cbHideUsable:SetChecked(w.hideUntilUsable and true or false)
     p._cbCDText:SetChecked(w.showCooldownText ~= false)
     p._cbCombat:SetChecked(w.combatOnly and true or false)
@@ -1775,7 +1776,7 @@ function UI._RefreshProperties(cfg, w)
     p._suppress = true
     SetEditTextSafe(p._labelEdit, w.label or "")
     SetEditTextSafe(p._buffsEdit, w.buffsInput or "")
-    SetEditTextSafe(p._warnEdit, tostring(w.warnSeconds or 0))
+    SetEditTextSafe(p._warnEdit, tostring((w.warnSeconds ~= nil) and w.warnSeconds or 60))
     p._cbGlow:SetChecked(w.glow ~= false)
     p._glowTypeBtn._label:SetText(LookupLabel(NS.Templates.GLOW_TYPES, "id", "label", w.glowType, "Button Overlay"))
     p._cbGlowCol:SetChecked(w.useGlowColor and true or false)
@@ -1840,7 +1841,7 @@ function UI._RefreshProperties(cfg, w)
     p._suppress = false
 
     local entries = w.entries or {}
-    for i = 1, 6 do
+    for i = 1, 8 do
       local row = p._rows[i]
       local e = entries[i]
       if e then
@@ -2822,6 +2823,14 @@ function UI.CreateMainFrame()
   end)
   pAb._rangeSwatch:SetPoint("LEFT", pAb._rangeTypeBtn, "RIGHT", 10, 0)
 
+  pAb._cbDimUsable = CreateCheckBox(pAb, "Dim Until Usable", 118, function(v)
+    local w = FindWidget(GetConfig(), selectedWidgetId)
+    if w then w.dimUntilUsable = v end
+  end)
+  pAb._cbDimUsable._tooltipTitle = "Dim Until Usable"
+  pAb._cbDimUsable._tooltip = "Keep this icon dimmed (greyed out) until the skill is actually usable — great for conditional skills like Hammer of Wrath (<=20% target HP), Execute, Overpower, or Riposte."
+  pAb._cbDimUsable:SetPoint("LEFT", pAb._rangeSwatch, "RIGHT", 24, 0)
+
   -- Row 6: Optional Static Border Style + Color
   pAb._borderBtn = CreateStyledButton(pAb, 175, 20, "Border: None", 0.16, 0.22, 0.32)
   pAb._borderBtn:SetPoint("TOPLEFT", 12, -154)
@@ -3063,7 +3072,7 @@ function UI.CreateMainFrame()
   msWarnLbl:SetPoint("LEFT", pMs._labelEdit, "RIGHT", 10, 0)
   msWarnLbl:SetText("Warn (sec):")
 
-  pMs._warnEdit = CreateEditBox(pMs, 48, 22, "0")
+  pMs._warnEdit = CreateEditBox(pMs, 48, 22, "60")
   pMs._warnEdit:SetPoint("LEFT", msWarnLbl, "RIGHT", 6, 0)
   pMs._warnEdit._onChanged = function(self)
     if pMs._suppress then return end
@@ -3362,8 +3371,8 @@ function UI.CreateMainFrame()
     local w = FindWidget(GetConfig(), selectedWidgetId)
     if not w then return end
     w.entries = w.entries or {}
-    if #w.entries >= 6 then
-      UI.SetStatus("Maximum of 6 buffs per ring control (add another Ring from Toolbox for more!).", 1.0, 0.75, 0.30)
+    if #w.entries >= 8 then
+      UI.SetStatus("Maximum of 8 buffs per ring control (add another Ring from Toolbox for more!).", 1.0, 0.75, 0.30)
       return
     end
     local name, _, sid = NS.GetSpellInfoSafe(tonumber(raw) or raw)
@@ -3420,16 +3429,16 @@ function UI.CreateMainFrame()
   pRg._emptyNote:SetText("No ring buffs yet (omitted on export). Add a buff above or drop spells onto the Ring on the Form.")
 
   pRg._rows = {}
-  for i = 1, 6 do
-    local colIdx = (i <= 3) and 0 or 1
-    local rowIdx = (i <= 3) and (i - 1) or (i - 4)
+  for i = 1, 8 do
+    local colIdx = (i <= 4) and 0 or 1
+    local rowIdx = (i <= 4) and (i - 1) or (i - 5)
     local row = CreateFrame("Frame", nil, pRg)
-    row:SetSize(306, 36)
-    row:SetPoint("TOPLEFT", 12 + colIdx * 316, -64 - rowIdx * 40)
+    row:SetSize(306, 28)
+    row:SetPoint("TOPLEFT", 12 + colIdx * 316, -62 - rowIdx * 30)
     StylePanel(row, 0.06, 0.07, 0.10, 1, 0.24, 0.28, 0.36, 1)
 
     local icon = row:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(24, 24)
+    icon:SetSize(20, 20)
     icon:SetPoint("LEFT", 6, 0)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     row._icon = icon

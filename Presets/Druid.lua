@@ -35,7 +35,7 @@ local function SetAlert(cfg, y, label, buffsCSV, iconSpellId)
       w.buffsInput = buffsCSV
       w.iconSpellId = iconSpellId
       w.glow = true
-      w.warnSeconds = 0
+      w.warnSeconds = 60
       return w
     end
   end

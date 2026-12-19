@@ -516,6 +516,7 @@ function Templates.CreateWidget(widgetType, x, y, extra)
     w.specId = extra.specId or "any"
     w.altSpells = extra.altSpells or {}
     w.dimOnCooldown = (extra.dimOnCooldown ~= false)
+    w.dimUntilUsable = extra.dimUntilUsable and true or false
     w.hideUntilUsable = extra.hideUntilUsable and true or false
     w.showCooldownText = (extra.showCooldownText ~= false)
     w.readyGlow = extra.readyGlow and true or false
@@ -558,7 +559,7 @@ function Templates.CreateWidget(widgetType, x, y, extra)
     w.label = extra.label or ""
     w.buffsInput = extra.buffsInput or ""
     w.iconSpellId = extra.iconSpellId
-    w.warnSeconds = tonumber(extra.warnSeconds) or 0
+    w.warnSeconds = (extra.warnSeconds ~= nil) and (tonumber(extra.warnSeconds) or 0) or 60
     w.glow = (extra.glow ~= false)
     w.glowType = extra.glowType or "buttonOverlay"
     w.glowColor = extra.glowColor or { 1.00, 0.85, 0.20, 1 }
@@ -819,7 +820,38 @@ end
 -- ForeverAuras 1.4.71 Export Builders (1:1 unified Form coordinates)
 ----------------------------------------------------------------------
 local B64_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789()"
-local function NewUID(used)
+local function NewUID(used, seed)
+  if type(seed) == "string" and seed ~= "" then
+    local M = 2147483647
+    local h1, h2 = 5381, 216613626
+    for i = 1, #seed do
+      local b = seed:byte(i)
+      h1 = (h1 * 33 + b + i) % M
+      h2 = (h2 * 131 + b * 17 + i) % M
+    end
+    for attempt = 0, 100 do
+      local s1 = ((h1 + attempt * 7919) % (M - 1)) + 1
+      local s2 = ((h2 + attempt * 104729) % (M - 1)) + 1
+      local t = {}
+      for i = 1, 11 do
+        local v
+        if i <= 6 then
+          s1 = (s1 * 48271) % M
+          v = (math.floor(s1 / 65536) % 64) + 1
+        else
+          s2 = (s2 * 69621) % M
+          v = (math.floor(s2 / 65536) % 64) + 1
+        end
+        t[i] = B64_CHARS:sub(v, v)
+      end
+      local uid = table.concat(t)
+      if not used[uid] then
+        used[uid] = true
+        return uid
+      end
+    end
+  end
+
   local uid
   repeat
     if WeakAuras and type(WeakAuras.GenerateUniqueID) == "function" then
@@ -909,7 +941,7 @@ end
 local function MakeGroup(id, parentId, x, y, scale, groupIcon, controlledChildren, usedUids, cfg)
   local g = {
     id = id,
-    uid = NewUID(usedUids),
+    uid = NewUID(usedUids, id),
     regionType = "group",
     xOffset = x or 0,
     yOffset = y or 0,
@@ -1206,6 +1238,27 @@ local function BuildSingleAbilityVariantAura(cfg, w, variant, parentId, prefix, 
     })
   end
 
+  if w.dimUntilUsable then
+    if w.lowResourceTint then
+      table.insert(conditions, {
+        check = {
+          trigger = -2,
+          variable = "AND",
+          checks = {
+            { trigger = 1, variable = "spellUsable",           value = 0 },
+            { trigger = 1, variable = "insufficientResources", value = 0 },
+          },
+        },
+        changes = { { property = "desaturate", value = true } },
+      })
+    else
+      table.insert(conditions, {
+        check = { trigger = 1, variable = "spellUsable", value = 0 },
+        changes = { { property = "desaturate", value = true } },
+      })
+    end
+  end
+
   if w.lowResourceTint then
     local lrc = w.lowResourceColor or { 0.35, 0.45, 1.00, 1 }
     table.insert(conditions, {
@@ -1368,7 +1421,7 @@ local function BuildSingleAbilityVariantAura(cfg, w, variant, parentId, prefix, 
 
   return {
     id = id,
-    uid = NewUID(usedUids),
+    uid = NewUID(usedUids, id),
     parent = parentId,
     regionType = "icon",
     width = w.width or 48,
@@ -1583,7 +1636,7 @@ local function ExportItemWidget(cfg, w, parentId, prefix, usedUids, usedIds)
 
   return {
     id = id,
-    uid = NewUID(usedUids),
+    uid = NewUID(usedUids, id),
     parent = parentId,
     regionType = "icon",
     width = w.width or 48,
@@ -1851,7 +1904,7 @@ end
 ]], firstName, rememberFlag, table.concat(escapedEntries, ", "))
 end
 
--- 2. Missing Buff Alert Icon
+-- 2. Missing Buff Alert Icon (returns array of child auras: Missing + optional Expiring countdown)
 local function ExportMissingBuffWidget(cfg, w, parentId, prefix, usedUids, usedIds)
   local isWeaponEnchant = (w.triggerMode == "weapon_enchant")
   local names, rankIds, firstName = ParseBuffList(w.buffsInput or "")
@@ -1865,42 +1918,96 @@ local function ExportMissingBuffWidget(cfg, w, parentId, prefix, usedUids, usedI
       label = firstName
     end
   end
-  local id = UniqueChildId(prefix .. " - " .. label .. " Missing", usedIds)
 
-  local warnSec = tonumber(w.warnSeconds) or 0
+  local warnSec = tonumber(w.warnSeconds)
+  if warnSec == nil then warnSec = 60 end
   local useRem = warnSec > 0
-
-  local subRegions = { { type = "subbackground" } }
-  local staticBorder = MakeSubBorder(w.borderStyle, w.borderColor, true, false)
-  if staticBorder then table.insert(subRegions, staticBorder) end
-  if w.glow ~= false then
-    table.insert(subRegions, MakeSubGlow(w.glowType or "buttonOverlay", w.glowColor, w.useGlowColor, true))
-  end
-  if useRem then
-    table.insert(subRegions, MakeSubText("%p", 20, "CENTER", 1))
-  end
-
   local combatMode = w.combatOnly and "combat" or nil
 
-  local actionsTable = { init = {}, start = {}, finish = {} }
-  if w.clickToCast and firstName and firstName ~= "" then
-    actionsTable.init = {
-      do_custom = true,
-      custom = BuildClickToCastInitCode(names, firstName, w.rememberLastCast),
+  local function BuildActions()
+    if w.clickToCast and firstName and firstName ~= "" then
+      return {
+        init = {
+          do_custom = true,
+          custom = BuildClickToCastInitCode(names, firstName, w.rememberLastCast),
+        },
+        start = {},
+        finish = {},
+      }
+    end
+    return { init = {}, start = {}, finish = {} }
+  end
+
+  local function BuildSubRegions(withTimer)
+    local subRegions = { { type = "subbackground" } }
+    local staticBorder = MakeSubBorder(w.borderStyle, w.borderColor, true, false)
+    if staticBorder then table.insert(subRegions, staticBorder) end
+    if w.glow ~= false then
+      table.insert(subRegions, MakeSubGlow(w.glowType or "buttonOverlay", w.glowColor, w.useGlowColor, true))
+    end
+    if withTimer then
+      table.insert(subRegions, MakeSubText("%p", 20, "CENTER", 1))
+    end
+    return subRegions
+  end
+
+  local function BuildAlertAura(auraId, triggers, displayIcon, inverse, withTimer)
+    return {
+      id = auraId,
+      uid = NewUID(usedUids, auraId),
+      parent = parentId,
+      regionType = "icon",
+      width = w.width or 60,
+      height = w.height or 60,
+      xOffset = w.x or 0,
+      yOffset = w.y or 0,
+      anchorPoint = "CENTER",
+      selfPoint = "CENTER",
+      anchorFrameType = "SCREEN",
+      frameStrata = 2,
+      alpha = 1,
+      zoom = 0,
+      icon = true,
+      iconSource = -1,
+      displayIcon = displayIcon,
+      keepAspectRatio = false,
+      desaturate = false,
+      inverse = inverse,
+      cooldown = true,
+      cooldownSwipe = true,
+      cooldownEdge = false,
+      cooldownTextDisabled = withTimer and true or false,
+      useCooldownModRate = true,
+      color = { 1, 1, 1, 1 },
+      adjustedMin = "",
+      adjustedMax = "",
+      useAdjustededMin = false,
+      useAdjustededMax = false,
+      progressSource = { -1, "" },
+      blizzardAuraDisplay = { actionSounds = true, sharedDisplay = true },
+      internalVersion = 91,
+      tocversion = 16001,
+      information = {},
+      animation = BaseAnimation(),
+      actions = BuildActions(),
+      authorOptions = {},
+      config = {},
+      subRegions = BuildSubRegions(withTimer),
+      triggers = triggers,
+      conditions = {},
+      load = BuildChildLoad(cfg, combatMode),
     }
   end
 
-  local triggers
-  local displayIcon = nil
-  local inverse = true
   if isWeaponEnchant then
-    inverse = false
+    local id = UniqueChildId(prefix .. " - " .. label .. " Missing", usedIds)
     local weaponSlot = (w.weaponSlot == "off") and "off" or "main"
     local enchantKind = (w.enchantKind == "imbue" or w.enchantKind == "temporary") and w.enchantKind or "any"
     -- Single name/ID matches that specific enchant; empty or comma-separated list matches any enchant of enchantKind.
     local useExactEnchant = (#names == 1 and firstName and firstName ~= "")
     local enchantMatch = useExactEnchant and firstName or ""
 
+    local displayIcon = nil
     if w.iconSpellId then
       displayIcon = select(2, NS.GetSpellInfoSafe(tonumber(w.iconSpellId)))
     end
@@ -1909,7 +2016,7 @@ local function ExportMissingBuffWidget(cfg, w, parentId, prefix, usedUids, usedI
     end
     displayIcon = displayIcon or 134400
 
-    triggers = {
+    local triggers = {
       [1] = {
         untrigger = {},
         trigger = {
@@ -1942,8 +2049,53 @@ local function ExportMissingBuffWidget(cfg, w, parentId, prefix, usedUids, usedI
         },
       }
     end
-  else
-    triggers = {
+    return { BuildAlertAura(id, triggers, displayIcon, false, useRem) }
+  end
+
+  -- Player Buff: ForeverAuras only applies Remaining Time filters on showOnActive triggers,
+  -- so emit the Missing icon and, when warnSeconds > 0, a companion Expiring icon at the same spot.
+  local out = {}
+  local missingId = UniqueChildId(prefix .. " - " .. label .. " Missing", usedIds)
+  local missingTriggers = {
+    [1] = {
+      untrigger = {},
+      trigger = {
+        type = "secretAura",
+        auraTracking = "native",
+        unit = "player",
+        debuffType = "HELPFUL",
+        auraReadableSettings = { debuffType = "HELPFUL" },
+        secretShowOn = "showOnMissing",
+        secretUseSpellIDs = false,
+        secretUseRankSpellIDs = true,
+        auraRankSpellIDs = rankIds,
+        auranames = names,
+        auraspellids = {},
+        useName = true,
+        useExactSpellId = false,
+        matchesShowOn = "showOnActive",
+        names = {},
+        spellIds = {},
+        event = "Health",
+        subeventPrefix = "SPELL",
+        subeventSuffix = "_CAST_START",
+        useRem = false,
+        rem = "300",
+        remOperator = "<=",
+        secretUseRem = false,
+        secretRem = "300",
+        secretRemOperator = "<",
+      },
+    },
+    secretFallback = "none",
+    disjunctive = "any",
+    activeTriggerMode = 1,
+  }
+  table.insert(out, BuildAlertAura(missingId, missingTriggers, nil, true, false))
+
+  if useRem then
+    local expiringId = UniqueChildId(prefix .. " - " .. label .. " Expiring", usedIds)
+    local expiringTriggers = {
       [1] = {
         untrigger = {},
         trigger = {
@@ -1952,7 +2104,7 @@ local function ExportMissingBuffWidget(cfg, w, parentId, prefix, usedUids, usedI
           unit = "player",
           debuffType = "HELPFUL",
           auraReadableSettings = { debuffType = "HELPFUL" },
-          secretShowOn = "showOnMissing",
+          secretShowOn = "showOnActive",
           secretUseSpellIDs = false,
           secretUseRankSpellIDs = true,
           auraRankSpellIDs = rankIds,
@@ -1966,11 +2118,11 @@ local function ExportMissingBuffWidget(cfg, w, parentId, prefix, usedUids, usedI
           event = "Health",
           subeventPrefix = "SPELL",
           subeventSuffix = "_CAST_START",
-          useRem = useRem,
-          rem = tostring(useRem and warnSec or 300),
-          remOperator = "<=",
-          secretUseRem = useRem,
-          secretRem = tostring(useRem and warnSec or 300),
+          useRem = true,
+          rem = tostring(warnSec),
+          remOperator = "<",
+          secretUseRem = true,
+          secretRem = tostring(warnSec),
           secretRemOperator = "<",
         },
       },
@@ -1978,53 +2130,10 @@ local function ExportMissingBuffWidget(cfg, w, parentId, prefix, usedUids, usedI
       disjunctive = "any",
       activeTriggerMode = 1,
     }
+    table.insert(out, BuildAlertAura(expiringId, expiringTriggers, nil, true, true))
   end
 
-  return {
-    id = id,
-    uid = NewUID(usedUids),
-    parent = parentId,
-    regionType = "icon",
-    width = w.width or 60,
-    height = w.height or 60,
-    xOffset = w.x or 0,
-    yOffset = w.y or 0,
-    anchorPoint = "CENTER",
-    selfPoint = "CENTER",
-    anchorFrameType = "SCREEN",
-    frameStrata = 2,
-    alpha = 1,
-    zoom = 0,
-    icon = true,
-    iconSource = -1,
-    displayIcon = displayIcon,
-    keepAspectRatio = false,
-    desaturate = false,
-    inverse = inverse,
-    cooldown = true,
-    cooldownSwipe = true,
-    cooldownEdge = false,
-    cooldownTextDisabled = false,
-    useCooldownModRate = true,
-    color = { 1, 1, 1, 1 },
-    adjustedMin = "",
-    adjustedMax = "",
-    useAdjustededMin = false,
-    useAdjustededMax = false,
-    progressSource = { -1, "" },
-    blizzardAuraDisplay = { actionSounds = true, sharedDisplay = true },
-    internalVersion = 91,
-    tocversion = 16001,
-    information = {},
-    animation = BaseAnimation(),
-    actions = actionsTable,
-    authorOptions = {},
-    config = {},
-    subRegions = subRegions,
-    triggers = triggers,
-    conditions = {},
-    load = BuildChildLoad(cfg, combatMode),
-  }
+  return out
 end
 
 -- 3. Active Buff / Target Debuff Icon
@@ -2097,7 +2206,7 @@ local function ExportActiveAuraWidget(cfg, w, parentId, prefix, usedUids, usedId
 
   return {
     id = id,
-    uid = NewUID(usedUids),
+    uid = NewUID(usedUids, id),
     parent = parentId,
     regionType = "icon",
     width = w.width or 48,
@@ -2207,7 +2316,7 @@ local function ExportRingWidget(cfg, w, parentId, prefix, usedUids, usedIds)
 
     table.insert(out, {
       id = ringId,
-      uid = NewUID(usedUids),
+      uid = NewUID(usedUids, ringId),
       parent = parentId,
       regionType = "progresstexture",
       width = w.width or 126,
@@ -2317,7 +2426,7 @@ local function ExportRingWidget(cfg, w, parentId, prefix, usedUids, usedIds)
 
     table.insert(out, {
       id = iconId,
-      uid = NewUID(usedUids),
+      uid = NewUID(usedUids, iconId),
       parent = parentId,
       regionType = "icon",
       width = iconSize,
@@ -2549,7 +2658,7 @@ local function ExportBarWidget(cfg, w, parentId, prefix, usedUids, usedIds)
 
     return {
       id = id,
-      uid = NewUID(usedUids),
+      uid = NewUID(usedUids, id),
       parent = parentId,
       regionType = "aurabar",
       width = w.width or 440,
@@ -2710,7 +2819,7 @@ local function ExportComboWidget(cfg, w, parentId, prefix, usedUids, usedIds)
 
     table.insert(out, {
       id = id,
-      uid = NewUID(usedUids),
+      uid = NewUID(usedUids, id),
       parent = parentId,
       regionType = "texture",
       width = pipW,
@@ -2837,7 +2946,7 @@ local function ExportTextWidget(cfg, w, parentId, prefix, usedUids, usedIds)
 
   return {
     id = id,
-    uid = NewUID(usedUids),
+    uid = NewUID(usedUids, id),
     parent = parentId,
     regionType = "text",
     xOffset = w.x or 0,
@@ -2921,8 +3030,10 @@ function Templates.BuildTransmitTable(cfg)
       local a = ExportItemWidget(cfg, w, buckets.ability.groupId, hudName, usedUids, usedIds)
       if a then table.insert(buckets.ability.children, a) end
     elseif w.type == "missing_buff" then
-      local a = ExportMissingBuffWidget(cfg, w, buckets.alerts.groupId, hudName, usedUids, usedIds)
-      if a then table.insert(buckets.alerts.children, a) end
+      local list = ExportMissingBuffWidget(cfg, w, buckets.alerts.groupId, hudName, usedUids, usedIds)
+      if list then
+        for _, a in ipairs(list) do table.insert(buckets.alerts.children, a) end
+      end
     elseif w.type == "active_aura" then
       local a = ExportActiveAuraWidget(cfg, w, buckets.alerts.groupId, hudName, usedUids, usedIds)
       if a then table.insert(buckets.alerts.children, a) end
@@ -3264,16 +3375,41 @@ function Templates.ImportTransmitTable(transmit, targetCfg)
           local bStyle, bCol = ExtractBorder(a)
           local csv = ExtractBuffCSV(tr)
           local isMissing = (tr.matchesShowOn == "showOnMissing" or tr.secretShowOn == "showOnMissing")
+          local isExpiringCompanion = (not isMissing) and tr.secretUseRem == true and tostring(a.id or ""):find(" Expiring$")
           if isMissing then
             table.insert(widgets, Templates.CreateWidget("missing_buff", x, y, {
               id = GenId(),
               width = w,
               height = h,
               buffsInput = csv,
+              warnSeconds = 0,
               borderStyle = bStyle,
               borderColor = bCol,
               combatOnly = (a.load and a.load.use_combat == true) or false,
             }))
+          elseif isExpiringCompanion then
+            -- Merge back into the matching Missing Buff widget at the same (x, y)
+            local matched
+            for _, mw in ipairs(widgets) do
+              if mw.type == "missing_buff" and mw.x == x and mw.y == y and mw.buffsInput == csv then
+                matched = mw
+                break
+              end
+            end
+            if matched then
+              matched.warnSeconds = tonumber(tr.secretRem) or 60
+            else
+              table.insert(widgets, Templates.CreateWidget("missing_buff", x, y, {
+                id = GenId(),
+                width = w,
+                height = h,
+                buffsInput = csv,
+                warnSeconds = tonumber(tr.secretRem) or 60,
+                borderStyle = bStyle,
+                borderColor = bCol,
+                combatOnly = (a.load and a.load.use_combat == true) or false,
+              }))
+            end
           else
             table.insert(widgets, Templates.CreateWidget("active_aura", x, y, {
               id = GenId(),

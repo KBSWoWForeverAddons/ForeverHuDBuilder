@@ -1,5 +1,15 @@
 # Changelog
 
+## [v1.4.0] - 2026-12-18
+### Added
+- **Hide Until Usable & Hide Until Ready:** Added **Hide Until Usable** on Ability Icons (stays invisible until off cooldown and usable) and **Hide Until Ready** on Item Cooldowns (stays invisible while on cooldown or at 0 bag/charge count).
+- **Dim Until Usable (Ability Icons):** Added a per-icon **Dim Until Usable** option that keeps conditional skills (such as *Hammer of Wrath*, *Execute*, *Overpower*, or *Riposte*) dimmed until they are actually usable.
+- **In-Place Updates on Re-Import:** Exported HUDs now generate deterministic ForeverAuras `uid`s from the HUD and element names, so re-importing a HUD with the same **HUD Name** offers **Update** in ForeverAuras instead of creating a duplicate group.
+- **8-Slot Proc / Ring Capacity:** Expanded the Proc / Ring control from 6 to **8** tracked buffs/seals (`2×4` layout) and added **Seal of the Crusader** to the built-in Paladin preset alongside brighter **Seal of Justice** (tan-brown) and **Seal of Wisdom** (sky-blue) ring colors.
+
+### Fixed
+- **Ability & Item Export Icons (`?` / Non-Form Icons):** Exported Ability Icons now pass numeric Spell IDs to `Cooldown Progress (Spell)` and set `displayIcon` on both Ability and Item exports, fixing `?` placeholders and missing `Any Form` icons in ForeverAuras.
+
 ## [v1.3.0] - 2026-12-18
 ### Added
 - **Built-In Class Presets (All 9 Classes):** Added ready-to-export multi-spec presets for **Druid, Hunter, Mage, Paladin, Priest, Rogue, Shaman, Warlock, and Warrior** with class-tailored proc rings, abilities, and missing buff alerts.
